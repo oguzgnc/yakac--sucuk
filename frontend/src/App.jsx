@@ -7,6 +7,7 @@ import Footer from './components/Footer.jsx'
 import Hero from './components/Hero.jsx'
 import LocalServicesSection from './components/LocalServicesSection.jsx'
 import Navbar from './components/Navbar.jsx'
+import ProductBannerSlider from './components/ProductBannerSlider.jsx'
 import ProductSection from './components/ProductSection.jsx'
 import StorySection from './components/StorySection.jsx'
 import WhatsAppButton from './components/WhatsAppButton.jsx'
@@ -75,6 +76,7 @@ function Storefront() {
   return (
     <>
       <Navbar cartCount={totalItems} onCartClick={() => setCartOpen(true)} />
+      <ProductBannerSlider onAddToCart={handleAddToCart} />
       <main>
         <Hero />
         <div className="promise-band" aria-label="Üretim ve teslimat ilkelerimiz">

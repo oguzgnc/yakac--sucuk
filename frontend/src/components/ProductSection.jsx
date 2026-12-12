@@ -122,9 +122,14 @@ function ProductCard({ product, onAddToCart }) {
                   key={variant.id}
                   type="button"
                   aria-pressed={variant.id === selectedVariant?.id}
+                  aria-label={variant.weight_label}
+                  title={variant.weight_label}
                   onClick={() => setSelectedVariantId(variant.id)}
                 >
-                  {variant.weight_label}
+                  <span className="weight-label-full">{variant.weight_label}</span>
+                  <span className="weight-label-compact" aria-hidden="true">
+                    {variant.weight_label.split(/\s+/, 1)[0]}
+                  </span>
                 </button>
               ))}
             </div>

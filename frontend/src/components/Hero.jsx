@@ -22,7 +22,7 @@ function Hero() {
           <span className="art-note art-note-bottom">İYİ ET, SABIR, BAHARAT</span>
           <img
             className="hero-emblem w-56 aspect-square rounded-full object-contain mix-blend-multiply drop-shadow-md sm:w-64 md:w-72"
-            src="/images/logo-emblem.webp"
+            src="/images/dana-sucuk.webp"
             alt="Seydi Yakacı Sucukları amblemi"
           />
           <span className="art-stamp">USTA<br />İŞİ</span>

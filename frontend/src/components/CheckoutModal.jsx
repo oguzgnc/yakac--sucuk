@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { apiUrl } from '../config/api.js'
+import { createOrder } from '../services/api.js'
 import { useCart } from '../context/useCart.js'
 import { formatCurrency } from '../utils/formatCurrency.js'
 
@@ -89,31 +89,17 @@ function CheckoutModal({ open, onClose, onContinueShopping }) {
 
     setSubmitting(true)
     try {
-      const response = await fetch(apiUrl('/api/orders'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          customer_name: fields.customer_name.trim(),
-          customer_phone: fields.customer_phone.trim(),
-          customer_address: fields.customer_address.trim(),
-          order_note: fields.order_note.trim(),
-          items: items.map((item) => ({
-            variant_id: item.variantId,
-            quantity: item.quantity,
-          })),
-        }),
+      const result = await createOrder({
+        customer_name: fields.customer_name.trim(),
+        customer_phone: fields.customer_phone.trim(),
+        customer_address: fields.customer_address.trim(),
+        order_note: fields.order_note.trim(),
+        items: items.map((item) => ({
+          variant_id: item.variantId,
+          quantity: item.quantity,
+        })),
       })
 
-      let result
-      try {
-        result = await response.json()
-      } catch {
-        throw new Error('Sunucudan geçerli bir yanıt alınamadı. Lütfen yeniden deneyin.')
-      }
-
-      if (!response.ok) {
-        throw new Error(result.error || 'Siparişiniz oluşturulamadı. Lütfen bilgilerinizi kontrol edin.')
-      }
       if (typeof result.order_number !== 'string' || !result.order_number) {
         throw new Error('Sipariş oluşturuldu ancak sipariş numarası alınamadı. Lütfen destek ekibimizle iletişime geçin.')
       }

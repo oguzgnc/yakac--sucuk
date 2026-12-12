@@ -1,19 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { apiUrl } from '../config/api.js'
+import { getOrders, updateOrderStatus } from '../services/api.js'
 import { formatCurrency } from '../utils/formatCurrency.js'
 import './admin.css'
 
 const ORDER_STATUSES = ['Hazırlanıyor', 'Kargolandı', 'Teslim Edildi', 'İptal']
 const STATUS_FILTERS = ['Tümü', ...ORDER_STATUSES]
-
-async function readJson(response) {
-  try {
-    return await response.json()
-  } catch {
-    throw new Error('Sunucudan geçerli bir yanıt alınamadı.')
-  }
-}
 
 function formatOrderDate(value) {
   const date = new Date(value)
@@ -152,16 +144,7 @@ function AdminPage() {
     async function loadOrders() {
       try {
         setError('')
-        const response = await fetch(apiUrl('/api/orders'), {
-          signal: controller.signal,
-        })
-        const result = await readJson(response)
-        if (!response.ok) {
-          throw new Error(result.error || 'Siparişler alınamadı.')
-        }
-        if (!Array.isArray(result)) {
-          throw new Error('Sipariş servisi beklenen formatta yanıt vermedi.')
-        }
+        const result = await getOrders({ signal: controller.signal })
         setOrders(result)
       } catch (requestError) {
         if (requestError.name !== 'AbortError') {
@@ -208,15 +191,7 @@ function AdminPage() {
   async function changeOrderStatus(order, status) {
     setUpdatingOrderId(order.id)
     try {
-      const response = await fetch(apiUrl(`/api/orders/${order.id}/status`), {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
-      })
-      const result = await readJson(response)
-      if (!response.ok) {
-        throw new Error(result.error || 'Sipariş durumu güncellenemedi.')
-      }
+      const result = await updateOrderStatus(order.id, status)
       if (result.status !== status) {
         throw new Error('Sipariş durumu beklenen şekilde güncellenemedi.')
       }

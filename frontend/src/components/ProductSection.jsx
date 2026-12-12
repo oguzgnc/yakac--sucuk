@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { apiUrl } from '../config/api.js'
+import { getProducts } from '../services/api.js'
 import { formatCurrency } from '../utils/formatCurrency.js'
 import ProductDetailModal from './ProductDetailModal.jsx'
 
@@ -173,16 +173,7 @@ function ProductSection({ onAddToCart }) {
 
     async function loadProducts() {
       try {
-        const response = await fetch(apiUrl('/api/products'), {
-          signal: controller.signal,
-        })
-        if (!response.ok) {
-          throw new Error(`Ürün servisi ${response.status} yanıtı verdi.`)
-        }
-        const result = await response.json()
-        if (!Array.isArray(result)) {
-          throw new Error('Ürün servisi beklenen formatta yanıt vermedi.')
-        }
+        const result = await getProducts({ signal: controller.signal })
         setProducts(result)
         setError('')
       } catch (requestError) {

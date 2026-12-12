@@ -40,7 +40,7 @@ function ProductBannerSlider({ onAddToCart }) {
 
     const intervalId = window.setInterval(() => {
       setActiveIndex((index) => (index + 1) % products.length)
-    }, 2000)
+    }, 5000)
 
     return () => window.clearInterval(intervalId)
   }, [paused, products.length, selectedProductId])
@@ -77,12 +77,6 @@ function ProductBannerSlider({ onAddToCart }) {
     return null
   }
 
-  const startingPrice = activeProduct.variants?.[0]?.price
-  const priceLabel = startingPrice === undefined
-    ? 'Gramaj seçeneklerini inceleyin'
-    : `${formatCurrency(startingPrice).replace(/^₺\s*/u, '').replace(/\s*₺$/u, '')} TL’den başlayan fiyatlarla`
-  const imageFailed = failedImages.has(activeProduct.id)
-
   return (
     <section
       className="product-banner-section section-wrap"
@@ -102,57 +96,75 @@ function ProductBannerSlider({ onAddToCart }) {
         setPaused(false)
       }}
     >
-      <div className="product-banner-frame" aria-live="polite">
+      <div className="product-banner-frame overflow-hidden">
         <div
-          className="product-banner-slide min-h-[520px] md:h-[440px] lg:h-[480px] overflow-hidden"
-          key={activeProduct.id}
+          className="product-banner-track flex transition-transform duration-700 ease-in-out"
+          style={{ transform: `translateX(-${activeIndex * 100}%)` }}
+          aria-live="polite"
         >
-          <button
-            className="product-banner-visual h-[260px] sm:h-[300px] md:h-full w-full overflow-hidden"
-            type="button"
-            onClick={() => openDetails(activeProduct)}
-            aria-label={`${activeProduct.name} ürün detaylarını incele`}
-          >
-            {!imageFailed && activeProduct.image_url ? (
-              <img
-                src={activeProduct.image_url}
-                alt={activeProduct.name}
-                className="w-full h-full object-cover object-center"
-                loading={activeIndex === 0 ? 'eager' : 'lazy'}
-                onError={() => {
-                  setFailedImages((images) => new Set(images).add(activeProduct.id))
-                }}
-              />
-            ) : (
-              <span className="product-banner-fallback" aria-hidden="true">
-                <span>SEYDİ YAKACI</span>
-                <strong>{activeProduct.category?.toLocaleUpperCase('tr-TR')}</strong>
-                <small>KÜTAHYA’DAN USTALIKLA</small>
-              </span>
-            )}
-            <span className="product-banner-image-caption">USTANIN TEZGAHINDAN</span>
-          </button>
+          {products.map((product, index) => {
+            const startingPrice = product.variants?.[0]?.price
+            const priceLabel = startingPrice === undefined
+              ? 'Gramaj seçeneklerini inceleyin'
+              : `${formatCurrency(startingPrice).replace(/^₺\s*/u, '').replace(/\s*₺$/u, '')} TL’den başlayan fiyatlarla`
+            const imageFailed = failedImages.has(product.id)
 
-          <div className="product-banner-copy">
-            <p className="product-banner-kicker">
-              <span />
-              {activeProduct.category?.toLocaleUpperCase('tr-TR') || 'USTA TEZGAHI'}
-            </p>
-            <h2>{activeProduct.name}</h2>
-            <p className="product-banner-description">{activeProduct.description}</p>
-            <p className="product-banner-price">{priceLabel}</p>
-            <button
-              className="button button-primary product-banner-cta"
-              type="button"
-              onClick={() => openDetails(activeProduct)}
-            >
-              Hemen İncele
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg>
-            </button>
-            <span className="product-banner-index">
-              {String(activeIndex + 1).padStart(2, '0')} <i /> {String(products.length).padStart(2, '0')}
-            </span>
-          </div>
+            return (
+              <div
+                className="product-banner-slide min-h-[520px] md:h-[440px] lg:h-[480px] w-full shrink-0 overflow-hidden"
+                key={product.id}
+                aria-hidden={index !== activeIndex}
+                inert={index !== activeIndex}
+              >
+                <button
+                  className="product-banner-visual h-[260px] sm:h-[300px] md:h-full w-full overflow-hidden"
+                  type="button"
+                  onClick={() => openDetails(product)}
+                  aria-label={`${product.name} ürün detaylarını incele`}
+                >
+                  {!imageFailed && product.image_url ? (
+                    <img
+                      src={product.image_url}
+                      alt={product.name}
+                      className="w-full h-full object-cover object-center"
+                      loading={index === 0 ? 'eager' : 'lazy'}
+                      onError={() => {
+                        setFailedImages((images) => new Set(images).add(product.id))
+                      }}
+                    />
+                  ) : (
+                    <span className="product-banner-fallback" aria-hidden="true">
+                      <span>SEYDİ YAKACI</span>
+                      <strong>{product.category?.toLocaleUpperCase('tr-TR')}</strong>
+                      <small>KÜTAHYA’DAN USTALIKLA</small>
+                    </span>
+                  )}
+                  <span className="product-banner-image-caption">USTANIN TEZGAHINDAN</span>
+                </button>
+
+                <div className="product-banner-copy">
+                  <p className="product-banner-kicker">
+                    <span />
+                    {product.category?.toLocaleUpperCase('tr-TR') || 'USTA TEZGAHI'}
+                  </p>
+                  <h2>{product.name}</h2>
+                  <p className="product-banner-description">{product.description}</p>
+                  <p className="product-banner-price">{priceLabel}</p>
+                  <button
+                    className="button button-primary product-banner-cta"
+                    type="button"
+                    onClick={() => openDetails(product)}
+                  >
+                    Hemen İncele
+                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg>
+                  </button>
+                  <span className="product-banner-index">
+                    {String(index + 1).padStart(2, '0')} <i /> {String(products.length).padStart(2, '0')}
+                  </span>
+                </div>
+              </div>
+            )
+          })}
         </div>
 
         <button

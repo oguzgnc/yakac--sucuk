@@ -19,7 +19,7 @@ function Navbar({ cartCount, onCartClick }) {
       <div className="nav-shell">
         <a className="wordmark" href="#baslangic" aria-label="Seydi Yakacı Sucukları, ana sayfa">
           <img
-            className="brand-logo h-10 w-auto object-contain mix-blend-multiply"
+            className="brand-logo h-10 w-auto origin-left object-contain mix-blend-multiply"
             src="/images/logo-full.webp"
             alt="Seydi Yakacı Sucukları"
           />

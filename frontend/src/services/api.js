@@ -1,21 +1,92 @@
 import { apiUrl } from '../config/api.js'
+import companyInfo from '../config/companyInfo.js'
 import mockProducts from '../data/mockProducts.js'
 
 const DEMO_ORDERS_KEY = 'yakaci_demo_orders'
+const DEMO_PRODUCTS_KEY = 'yakaci_demo_products'
+const ADMIN_TOKEN_KEY = 'yakaci_admin_token'
+const DEMO_ADMIN_TOKEN = 'yakaci-demo-admin'
+const DEMO_ADMIN_PASSWORD = 'yakaci2026'
 const ORDER_STATUSES = ['Hazırlanıyor', 'Kargolandı', 'Teslim Edildi', 'İptal']
 
-async function requestJson(path, options) {
-  const response = await fetch(apiUrl(path), options)
+function getAdminToken() {
+  return window.localStorage.getItem(ADMIN_TOKEN_KEY)
+}
+
+export function clearAdminSession() {
+  window.localStorage.removeItem(ADMIN_TOKEN_KEY)
+}
+
+export function isDemoAdminSession() {
+  return getAdminToken() === DEMO_ADMIN_TOKEN
+}
+
+export function hasValidAdminSession() {
+  const token = getAdminToken()
+  if (!token) {
+    return false
+  }
+  if (token === DEMO_ADMIN_TOKEN) {
+    return true
+  }
+
+  try {
+    const segments = token.split('.')
+    if (segments.length !== 3 || !segments[1]) {
+      throw new Error('Invalid JWT')
+    }
+    let payloadPart = segments[1].replace(/-/g, '+').replace(/_/g, '/')
+    payloadPart += '='.repeat((4 - payloadPart.length % 4) % 4)
+    const payload = JSON.parse(window.atob(payloadPart))
+    if (
+      payload.sub !== 'admin' ||
+      payload.role !== 'admin' ||
+      typeof payload.exp !== 'number' ||
+      payload.exp * 1000 <= Date.now()
+    ) {
+      clearAdminSession()
+      return false
+    }
+    return true
+  } catch {
+    clearAdminSession()
+    return false
+  }
+}
+
+async function requestJson(path, options = {}) {
+  const { adminAuth = false, ...fetchOptions } = options
+  const headers = new Headers(fetchOptions.headers || {})
+  if (adminAuth) {
+    const token = getAdminToken()
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`)
+    }
+  }
+
+  const response = await fetch(apiUrl(path), { ...fetchOptions, headers })
   let result
 
   try {
     result = await response.json()
   } catch {
-    throw new Error('Sunucudan geçerli bir yanıt alınamadı.')
+    const error = new Error('Sunucudan geçerli bir yanıt alınamadı.')
+    error.status = response.status
+    if (adminAuth && response.status === 401) {
+      clearAdminSession()
+      window.dispatchEvent(new Event('yakaci:admin-unauthorized'))
+    }
+    throw error
   }
 
   if (!response.ok) {
-    throw new Error(result.error || 'İstek tamamlanamadı.')
+    const error = new Error(result.error || 'İstek tamamlanamadı.')
+    error.status = response.status
+    if (adminAuth && response.status === 401) {
+      clearAdminSession()
+      window.dispatchEvent(new Event('yakaci:admin-unauthorized'))
+    }
+    throw error
   }
 
   return result
@@ -23,6 +94,61 @@ async function requestJson(path, options) {
 
 function isNetworkError(error) {
   return error instanceof TypeError
+}
+
+function readDemoProducts() {
+  const storedProducts = window.localStorage.getItem(DEMO_PRODUCTS_KEY)
+  if (!storedProducts) {
+    return mockProducts.map((product) => ({
+      ...product,
+      variants: product.variants.map((variant) => ({ ...variant })),
+    }))
+  }
+
+  try {
+    const products = JSON.parse(storedProducts)
+    if (
+      !Array.isArray(products) ||
+      products.length !== mockProducts.length ||
+      products.some((product) => !Array.isArray(product.variants))
+    ) {
+      throw new Error('Ürün verisi beklenen formatta değil.')
+    }
+    return products
+  } catch (error) {
+    console.error('Demo ürünleri okunamadı:', error)
+    throw new Error('Tarayıcıdaki demo ürün verisi okunamadı.')
+  }
+}
+
+function writeDemoProducts(products) {
+  try {
+    window.localStorage.setItem(DEMO_PRODUCTS_KEY, JSON.stringify(products))
+  } catch (error) {
+    console.error('Demo ürünleri kaydedilemedi:', error)
+    throw new Error('Demo ürün güncellemesi tarayıcıya kaydedilemedi.')
+  }
+}
+
+export async function loginAdmin(password) {
+  try {
+    const result = await requestJson('/api/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+    })
+    if (typeof result.token !== 'string' || !result.token) {
+      throw new Error('Sunucudan geçerli bir yönetici oturumu alınamadı.')
+    }
+    window.localStorage.setItem(ADMIN_TOKEN_KEY, result.token)
+    return { mode: 'backend' }
+  } catch (error) {
+    if (!isNetworkError(error) || password !== DEMO_ADMIN_PASSWORD) {
+      throw error
+    }
+    window.localStorage.setItem(ADMIN_TOKEN_KEY, DEMO_ADMIN_TOKEN)
+    return { mode: 'demo' }
+  }
 }
 
 function readDemoOrders() {
@@ -58,6 +184,8 @@ function createDemoOrder(orderInput) {
     !orderInput.customer_name.trim() ||
     typeof orderInput.customer_phone !== 'string' ||
     !orderInput.customer_phone.trim() ||
+    typeof orderInput.customer_email !== 'string' ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(orderInput.customer_email.trim()) ||
     typeof orderInput.customer_address !== 'string' ||
     !orderInput.customer_address.trim()
   ) {
@@ -88,7 +216,7 @@ function createDemoOrder(orderInput) {
   }
 
   const variantsById = new Map(
-    mockProducts.flatMap((product) =>
+    readDemoProducts().flatMap((product) =>
       product.variants.map((variant) => [
         variant.id,
         { ...variant, product_id: product.id, product_name: product.name },
@@ -127,14 +255,20 @@ function createDemoOrder(orderInput) {
     (total, item) => total + Math.round(item.unit_price * 100) * item.quantity,
     0,
   )
+  const shippingFeeCents = totalCents >= Math.round(companyInfo.freeShippingThreshold * 100)
+    ? 0
+    : Math.round(companyInfo.shippingFee * 100)
+  const grandTotalCents = totalCents + shippingFeeCents
   const order = {
     id: nextId,
     order_number: `YKC-${nextOrderNumber}`,
     customer_name: orderInput.customer_name,
     customer_phone: orderInput.customer_phone,
+    customer_email: orderInput.customer_email.trim(),
     customer_address: orderInput.customer_address,
     order_note: orderInput.order_note || null,
-    total_amount: totalCents / 100,
+    shipping_fee: shippingFeeCents / 100,
+    total_amount: grandTotalCents / 100,
     status: 'Hazırlanıyor',
     created_at: new Date().toISOString(),
     items: orderItems,
@@ -145,6 +279,8 @@ function createDemoOrder(orderInput) {
   return {
     id: order.id,
     order_number: order.order_number,
+    customer_email: order.customer_email,
+    shipping_fee: order.shipping_fee,
     total_amount: order.total_amount,
     status: order.status,
     created_at: order.created_at,
@@ -163,10 +299,14 @@ export async function getProducts({ signal } = {}) {
       throw error
     }
     if (isNetworkError(error)) {
-      return mockProducts
+      return readDemoProducts()
     }
     throw error
   }
+}
+
+export async function getAdminProducts({ signal } = {}) {
+  return getProducts({ signal })
 }
 
 export async function createOrder(orderInput) {
@@ -186,7 +326,7 @@ export async function createOrder(orderInput) {
 
 export async function getOrders({ signal } = {}) {
   try {
-    const orders = await requestJson('/api/orders', { signal })
+    const orders = await requestJson('/api/orders', { signal, adminAuth: true })
     if (!Array.isArray(orders)) {
       throw new Error('Sipariş servisi beklenen formatta yanıt vermedi.')
     }
@@ -195,7 +335,7 @@ export async function getOrders({ signal } = {}) {
     if (error.name === 'AbortError') {
       throw error
     }
-    if (isNetworkError(error)) {
+    if (isNetworkError(error) && isDemoAdminSession()) {
       return readDemoOrders().sort(
         (left, right) => new Date(right.created_at).getTime() - new Date(left.created_at).getTime(),
       )
@@ -210,9 +350,10 @@ export async function updateOrderStatus(orderId, status) {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status }),
+      adminAuth: true,
     })
   } catch (error) {
-    if (!isNetworkError(error)) {
+    if (!isNetworkError(error) || !isDemoAdminSession()) {
       throw error
     }
     if (!ORDER_STATUSES.includes(status)) {
@@ -233,5 +374,49 @@ export async function updateOrderStatus(orderId, status) {
       order_number: updatedOrder.order_number,
       status: updatedOrder.status,
     }
+  }
+}
+
+export async function updateProductVariant(variantId, values) {
+  const { price, stock } = values
+  if (
+    typeof price !== 'number' ||
+    !Number.isFinite(price) ||
+    price < 0 ||
+    Math.abs(price * 100 - Math.round(price * 100)) > 1e-7
+  ) {
+    throw new Error('Fiyat 0 veya daha yüksek ve en fazla iki ondalık basamaklı olmalıdır.')
+  }
+  if (!Number.isSafeInteger(stock) || stock < 0) {
+    throw new Error('Stok sıfır veya daha yüksek bir tam sayı olmalıdır.')
+  }
+
+  try {
+    return await requestJson(`/api/admin/variants/${variantId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ price, stock }),
+      adminAuth: true,
+    })
+  } catch (error) {
+    if (!isNetworkError(error) || !isDemoAdminSession()) {
+      throw error
+    }
+
+    const products = readDemoProducts()
+    const product = products.find((entry) =>
+      entry.variants.some((variant) => variant.id === Number(variantId)),
+    )
+    const variant = product?.variants.find((entry) => entry.id === Number(variantId))
+    if (!variant) {
+      throw new Error('Demo ürünlerinde eşleşen varyant bulunamadı.')
+    }
+
+    const updatedVariant = { ...variant, price, stock }
+    product.variants = product.variants.map((entry) =>
+      entry.id === updatedVariant.id ? updatedVariant : entry,
+    )
+    writeDemoProducts(products)
+    return updatedVariant
   }
 }

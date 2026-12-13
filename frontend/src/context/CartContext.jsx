@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CartContext } from './cartContext.js'
+import companyInfo from '../config/companyInfo.js'
 
 const CART_STORAGE_KEY = 'seydi-yakaci-cart'
 
@@ -116,10 +117,24 @@ export function CartProvider({ children }) {
   const totalItems = items.reduce((total, item) => total + item.quantity, 0)
   const totalAmount =
     items.reduce((total, item) => total + Math.round(item.unitPrice * 100) * item.quantity, 0) / 100
+  const shippingFee = totalAmount >= companyInfo.freeShippingThreshold || totalAmount === 0
+    ? 0
+    : companyInfo.shippingFee
+  const grandTotal = totalAmount + shippingFee
 
   const value = useMemo(
-    () => ({ items, totalItems, totalAmount, addToCart, removeFromCart, updateQuantity, clearCart }),
-    [items, totalItems, totalAmount, addToCart, removeFromCart, updateQuantity, clearCart],
+    () => ({
+      items,
+      totalItems,
+      totalAmount,
+      shippingFee,
+      grandTotal,
+      addToCart,
+      removeFromCart,
+      updateQuantity,
+      clearCart,
+    }),
+    [items, totalItems, totalAmount, shippingFee, grandTotal, addToCart, removeFromCart, updateQuantity, clearCart],
   )
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>

@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react'
 import { useCart } from '../context/useCart.js'
 import { formatCurrency } from '../utils/formatCurrency.js'
+import companyInfo from '../config/companyInfo.js'
 
 function CartDrawer({ open, onClose, onCheckout }) {
   const drawerRef = useRef(null)
-  const { items, totalItems, totalAmount, removeFromCart, updateQuantity } = useCart()
+  const { items, totalItems, totalAmount, shippingFee, grandTotal, removeFromCart, updateQuantity } = useCart()
+  const remainingForFreeShipping = Math.max(0, companyInfo.freeShippingThreshold - totalAmount)
 
   useEffect(() => {
     if (!open) {
@@ -79,6 +81,17 @@ function CartDrawer({ open, onClose, onCheckout }) {
         ) : (
           <>
             <div className="cart-items" aria-label="Sepet ürünleri">
+              <div className={`free-shipping-progress${shippingFee === 0 ? ' free-shipping-complete' : ''}`} role="status">
+                <span aria-hidden="true">✳</span>
+                <p>
+                  {shippingFee === 0
+                    ? 'Ücretsiz kargo kazandınız!'
+                    : `Ücretsiz kargo için ${formatCurrency(remainingForFreeShipping)} daha ekleyin.`}
+                </p>
+                <div className="free-shipping-track" aria-hidden="true">
+                  <span style={{ width: `${Math.min(100, (totalAmount / companyInfo.freeShippingThreshold) * 100)}%` }} />
+                </div>
+              </div>
               {items.map((item) => (
                 <article className="cart-item" key={item.variantId}>
                   <div className="cart-item-image">
@@ -138,18 +151,26 @@ function CartDrawer({ open, onClose, onCheckout }) {
                 <span className="shipping-icon" aria-hidden="true">✳</span>
                 <div>
                   <strong>Soğuk zincir kargo</strong>
-                  <span>Kargo bedeli sipariş sonrası teyit edilir.</span>
+                  <span>Özenli ambalajla kapınıza teslim.</span>
                 </div>
               </div>
               <div className="summary-line">
                 <span>Ara toplam</span>
                 <strong>{formatCurrency(totalAmount)}</strong>
               </div>
+              <div className="summary-line">
+                <span>Kargo ücreti</span>
+                <strong>{shippingFee === 0 ? 'Ücretsiz' : formatCurrency(shippingFee)}</strong>
+              </div>
               <div className="summary-line summary-total">
                 <span>Genel toplam</span>
-                <strong>{formatCurrency(totalAmount)}</strong>
+                <strong>{formatCurrency(grandTotal)}</strong>
               </div>
-              <p className="cart-shipping-footnote">Kargo ücreti bu tutara dahil değildir.</p>
+              <p className="cart-shipping-footnote">
+                {shippingFee === 0
+                  ? `${formatCurrency(companyInfo.freeShippingThreshold)} ve üzeri alışverişlerde kargo ücretsiz.`
+                  : `Ücretsiz kargo eşiği: ${formatCurrency(companyInfo.freeShippingThreshold)}.`}
+              </p>
               <button className="button button-primary checkout-button" type="button" onClick={onCheckout}>
                 Siparişi tamamla
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg>

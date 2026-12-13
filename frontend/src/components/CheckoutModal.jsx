@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { createOrder } from '../services/api.js'
 import { useCart } from '../context/useCart.js'
 import { formatCurrency } from '../utils/formatCurrency.js'
+import LegalModal from './LegalModal.jsx'
 
 const initialFields = {
   customer_name: '',
   customer_phone: '',
+  customer_email: '',
   customer_address: '',
   order_note: '',
 }
@@ -20,6 +22,9 @@ function validateFields(fields) {
   if (phoneDigits.length < 10 || phoneDigits.length > 13) {
     errors.customer_phone = 'Geçerli bir telefon numarası girin.'
   }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.customer_email.trim())) {
+    errors.customer_email = 'Geçerli bir e-posta adresi girin.'
+  }
   if (fields.customer_address.trim().length < 8) {
     errors.customer_address = 'Teslimat adresinizi en az 8 karakterle yazın.'
   }
@@ -29,12 +34,14 @@ function validateFields(fields) {
 
 function CheckoutModal({ open, onClose, onContinueShopping }) {
   const modalRef = useRef(null)
-  const { items, totalAmount, clearCart } = useCart()
+  const { items, totalAmount, shippingFee, grandTotal, clearCart } = useCart()
   const [fields, setFields] = useState(initialFields)
   const [errors, setErrors] = useState({})
   const [requestError, setRequestError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [orderNumber, setOrderNumber] = useState('')
+  const [legalAccepted, setLegalAccepted] = useState(false)
+  const [legalSlug, setLegalSlug] = useState('')
 
   useEffect(() => {
     if (!open) {
@@ -86,14 +93,20 @@ function CheckoutModal({ open, onClose, onContinueShopping }) {
       setRequestError('Sepetiniz boş. Sipariş oluşturmak için ürün ekleyin.')
       return
     }
+    if (!legalAccepted) {
+      setErrors((currentErrors) => ({ ...currentErrors, legal: 'Siparişe devam etmek için yasal metinleri onaylayın.' }))
+      return
+    }
 
     setSubmitting(true)
     try {
       const result = await createOrder({
         customer_name: fields.customer_name.trim(),
         customer_phone: fields.customer_phone.trim(),
+        customer_email: fields.customer_email.trim(),
         customer_address: fields.customer_address.trim(),
         order_note: fields.order_note.trim(),
+        shipping_fee: shippingFee,
         items: items.map((item) => ({
           variant_id: item.variantId,
           quantity: item.quantity,
@@ -122,11 +135,14 @@ function CheckoutModal({ open, onClose, onContinueShopping }) {
     setErrors({})
     setRequestError('')
     setOrderNumber('')
+    setLegalAccepted(false)
+    setLegalSlug('')
     onClose()
     onContinueShopping()
   }
 
   return (
+    <>
     <div className="checkout-overlay">
       <button
         className="checkout-backdrop"
@@ -213,6 +229,22 @@ function CheckoutModal({ open, onClose, onContinueShopping }) {
                   />
                   {errors.customer_phone && <small id="customer-phone-error">{errors.customer_phone}</small>}
                 </label>
+                <label className="form-field" htmlFor="customer_email">
+                  <span>E-posta adresi <i>*</i></span>
+                  <input
+                    id="customer_email"
+                    name="customer_email"
+                    type="email"
+                    autoComplete="email"
+                    maxLength="255"
+                    required
+                    value={fields.customer_email}
+                    onChange={updateField}
+                    aria-invalid={Boolean(errors.customer_email)}
+                    aria-describedby={errors.customer_email ? 'customer-email-error' : undefined}
+                  />
+                  {errors.customer_email && <small id="customer-email-error">{errors.customer_email}</small>}
+                </label>
                 <label className="form-field" htmlFor="customer_address">
                   <span>Teslimat adresi <i>*</i></span>
                   <textarea
@@ -240,6 +272,30 @@ function CheckoutModal({ open, onClose, onContinueShopping }) {
                     onChange={updateField}
                   />
                 </label>
+                <div className="legal-consent">
+                  <input
+                    id="legal-consent"
+                    type="checkbox"
+                    checked={legalAccepted}
+                    onChange={(event) => {
+                      setLegalAccepted(event.target.checked)
+                      setErrors((currentErrors) => ({ ...currentErrors, legal: '' }))
+                    }}
+                    aria-invalid={Boolean(errors.legal)}
+                    aria-describedby={errors.legal ? 'legal-consent-error' : undefined}
+                  />
+                  <p>
+                    <button type="button" onClick={() => setLegalSlug('on-bilgilendirme-formu')}>
+                      Ön Bilgilendirme Formu&apos;nu
+                    </button>
+                    {' ve '}
+                    <button type="button" onClick={() => setLegalSlug('mesafeli-satis-sozlesmesi')}>
+                      Mesafeli Satış Sözleşmesi&apos;ni
+                    </button>
+                    {' okudum, onaylıyorum.'}
+                  </p>
+                  {errors.legal && <small id="legal-consent-error">{errors.legal}</small>}
+                </div>
                 {requestError && <p className="checkout-error" role="alert">{requestError}</p>}
                 <button className="button button-primary submit-order-button" type="submit" disabled={submitting}>
                   {submitting ? (
@@ -254,6 +310,11 @@ function CheckoutModal({ open, onClose, onContinueShopping }) {
                     </>
                   )}
                 </button>
+                <p className="checkout-legal-footnote">
+                  <a href="/yasal/iptal-ve-iade-kosullari" target="_blank" rel="noopener noreferrer">İptal ve iade koşulları</a>
+                  {' · '}
+                  <a href="/yasal/kvkk-gizlilik" target="_blank" rel="noopener noreferrer">KVKK ve gizlilik</a>
+                </p>
                 <p className="form-privacy">Bilgileriniz yalnızca siparişinizin teslimatı için kullanılır.</p>
               </form>
 
@@ -269,16 +330,26 @@ function CheckoutModal({ open, onClose, onContinueShopping }) {
                   ))}
                 </div>
                 <div className="summary-line summary-total">
-                  <span>Ürünler toplamı</span>
+                  <span>Ara toplam</span>
                   <strong>{formatCurrency(totalAmount)}</strong>
                 </div>
-                <p className="summary-shipping">Soğuk zincir kargo · Ücreti sipariş sonrası teyit edilir.</p>
+                <div className="summary-line">
+                  <span>Kargo ücreti</span>
+                  <strong>{shippingFee === 0 ? 'Ücretsiz' : formatCurrency(shippingFee)}</strong>
+                </div>
+                <div className="summary-line summary-total checkout-grand-total">
+                  <span>Genel toplam</span>
+                  <strong>{formatCurrency(grandTotal)}</strong>
+                </div>
+                <p className="summary-shipping">Soğuk zincir kargo · 1.500 TL ve üzeri ücretsiz.</p>
               </aside>
             </div>
           </>
         )}
       </section>
     </div>
+    {legalSlug && <LegalModal slug={legalSlug} onClose={() => setLegalSlug('')} />}
+    </>
   )
 }
 

@@ -14,6 +14,7 @@ import WhatsAppButton from './components/WhatsAppButton.jsx'
 import { CartProvider } from './context/CartContext.jsx'
 import { useCart } from './context/useCart.js'
 import AdminPage from './pages/AdminPage.jsx'
+import LegalPage from './pages/LegalPage.jsx'
 
 function Storefront() {
   const [cartOpen, setCartOpen] = useState(false)
@@ -138,6 +139,7 @@ function App() {
         )}
       />
       <Route path="/admin" element={<AdminPage />} />
+      <Route path="/yasal/:slug" element={<LegalPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

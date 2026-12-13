@@ -28,13 +28,17 @@ const schema = [
       order_number VARCHAR(50) NOT NULL UNIQUE,
       customer_name VARCHAR(255) NOT NULL,
       customer_phone VARCHAR(50) NOT NULL,
+      customer_email VARCHAR(255),
       customer_address TEXT NOT NULL,
       order_note TEXT,
+      shipping_fee NUMERIC(10, 2) DEFAULT 0,
       total_amount NUMERIC(10, 2) NOT NULL,
       status VARCHAR(50) DEFAULT 'Hazırlanıyor',
       created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
     )
   `,
+  'ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_email VARCHAR(255)',
+  'ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_fee NUMERIC(10, 2) DEFAULT 0',
   `
     CREATE TABLE IF NOT EXISTS order_items (
       id SERIAL PRIMARY KEY,

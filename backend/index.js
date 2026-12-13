@@ -1,16 +1,55 @@
+require('dotenv').config()
+
 const cors = require('cors')
 const express = require('express')
+const jwt = require('jsonwebtoken')
 const pool = require('./db')
+const requireAdmin = require('./middleware/authMiddleware')
 
 const app = express()
 const port = Number(process.env.PORT) || 5000
 const orderStatuses = ['Hazırlanıyor', 'Kargolandı', 'Teslim Edildi', 'İptal']
+const shippingFeeCents = 12000
+const freeShippingThresholdCents = 150000
 
 app.use(cors())
 app.use(express.json())
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' })
+})
+
+app.post('/api/admin/login', (req, res) => {
+  const { password } = req.body || {}
+  const adminPassword = process.env.ADMIN_PASSWORD
+  const jwtSecret = process.env.JWT_SECRET
+
+  if (
+    !adminPassword ||
+    !jwtSecret ||
+    jwtSecret.length < 32 ||
+    (process.env.NODE_ENV === 'production' &&
+      (adminPassword === 'yakaci2026' || adminPassword.length < 12))
+  ) {
+    return res.status(503).json({ error: 'Yönetici parolası ve JWT_SECRET için güvenli sunucu yapılandırması gereklidir' })
+  }
+
+  if (typeof password !== 'string' || password !== adminPassword) {
+    return res.status(401).json({ error: 'Yönetici şifresi hatalı' })
+  }
+
+  const token = jwt.sign(
+    { sub: 'admin', role: 'admin' },
+    jwtSecret,
+    {
+      algorithm: 'HS256',
+      audience: 'yakaci-admin',
+      expiresIn: '24h',
+      issuer: 'yakaci-backend',
+    },
+  )
+
+  res.json({ token, expiresIn: 86400 })
 })
 
 app.get('/api/products', async (req, res) => {
@@ -99,9 +138,11 @@ app.post('/api/orders', async (req, res) => {
   const {
     customer_name: customerName,
     customer_phone: customerPhone,
+    customer_email: customerEmail,
     customer_address: customerAddress,
     order_note: orderNote,
     items,
+    shipping_fee: requestedShippingFee,
   } = req.body || {}
 
   if (
@@ -109,10 +150,16 @@ app.post('/api/orders', async (req, res) => {
     !customerName.trim() ||
     typeof customerPhone !== 'string' ||
     !customerPhone.trim() ||
+    typeof customerEmail !== 'string' ||
+    customerEmail.trim().length > 255 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim()) ||
     typeof customerAddress !== 'string' ||
     !customerAddress.trim()
   ) {
-    return res.status(400).json({ error: 'Müşteri adı, telefonu ve adresi gereklidir' })
+    return res.status(400).json({ error: 'Geçerli müşteri adı, telefonu, e-posta adresi ve teslimat adresi gereklidir' })
+  }
+  if (requestedShippingFee !== undefined && (!Number.isFinite(Number(requestedShippingFee)) || Number(requestedShippingFee) < 0)) {
+    return res.status(400).json({ error: 'Geçersiz kargo ücreti' })
   }
 
   if (
@@ -178,6 +225,10 @@ app.post('/api/orders', async (req, res) => {
       `,
       [variantIds, quantities],
     )
+    const productSubtotalCents = Math.round(Number(totalResult.rows[0].total_amount) * 100)
+    const calculatedShippingCents = productSubtotalCents >= freeShippingThresholdCents ? 0 : shippingFeeCents
+    const totalAmount = ((productSubtotalCents + calculatedShippingCents) / 100).toFixed(2)
+    const shippingFee = (calculatedShippingCents / 100).toFixed(2)
 
     const orderIdResult = await client.query(
       "SELECT nextval(pg_get_serial_sequence('orders', 'id')) AS id",
@@ -191,21 +242,25 @@ app.post('/api/orders', async (req, res) => {
           order_number,
           customer_name,
           customer_phone,
+          customer_email,
           customer_address,
           order_note,
+          shipping_fee,
           total_amount
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
-        RETURNING id, order_number, total_amount, status, created_at
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        RETURNING id, order_number, customer_email, shipping_fee, total_amount, status, created_at
       `,
       [
         orderId,
         orderNumber,
         customerName.trim(),
         customerPhone.trim(),
+        customerEmail.trim(),
         customerAddress.trim(),
         typeof orderNote === 'string' && orderNote.trim() ? orderNote.trim() : null,
-        totalResult.rows[0].total_amount,
+        shippingFee,
+        totalAmount,
       ],
     )
 
@@ -259,7 +314,7 @@ app.post('/api/orders', async (req, res) => {
   }
 })
 
-app.get('/api/orders', async (req, res) => {
+app.get('/api/orders', requireAdmin, async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT
@@ -267,8 +322,10 @@ app.get('/api/orders', async (req, res) => {
         o.order_number,
         o.customer_name,
         o.customer_phone,
+        o.customer_email,
         o.customer_address,
         o.order_note,
+        o.shipping_fee,
         o.total_amount,
         o.status,
         o.created_at,
@@ -298,7 +355,7 @@ app.get('/api/orders', async (req, res) => {
   }
 })
 
-app.patch('/api/orders/:id/status', async (req, res) => {
+app.patch('/api/orders/:id/status', requireAdmin, async (req, res) => {
   const orderId = Number(req.params.id)
   const { status } = req.body || {}
 
@@ -322,6 +379,46 @@ app.patch('/api/orders/:id/status', async (req, res) => {
   } catch (error) {
     console.error('Failed to update order status:', error)
     res.status(500).json({ error: 'Sipariş durumu güncellenemedi' })
+  }
+})
+
+app.patch('/api/admin/variants/:id', requireAdmin, async (req, res) => {
+  const variantId = Number(req.params.id)
+  const { price, stock } = req.body || {}
+
+  if (!Number.isSafeInteger(variantId) || variantId <= 0) {
+    return res.status(400).json({ error: 'Geçersiz varyant numarası' })
+  }
+  if (
+    typeof price !== 'number' ||
+    !Number.isFinite(price) ||
+    price < 0 ||
+    price > 99999999.99 ||
+    Math.abs(price * 100 - Math.round(price * 100)) > 1e-7
+  ) {
+    return res.status(400).json({ error: 'Fiyat 0 ile 99.999.999,99 TL arasında ve en fazla iki ondalık basamaklı olmalıdır' })
+  }
+  if (!Number.isSafeInteger(stock) || stock < 0 || stock > 2147483647) {
+    return res.status(400).json({ error: 'Stok 0 ile 2.147.483.647 arasında tam sayı olmalıdır' })
+  }
+
+  try {
+    const result = await pool.query(
+      `
+        UPDATE product_variants
+        SET price = $1, stock = $2
+        WHERE id = $3
+        RETURNING id, product_id, weight_label, price, stock
+      `,
+      [price.toFixed(2), stock, variantId],
+    )
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Ürün varyantı bulunamadı' })
+    }
+    res.json(result.rows[0])
+  } catch (error) {
+    console.error('Failed to update product variant:', error)
+    res.status(500).json({ error: 'Ürün fiyatı veya stoğu güncellenemedi' })
   }
 })
 

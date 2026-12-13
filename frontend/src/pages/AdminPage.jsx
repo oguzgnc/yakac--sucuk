@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getOrders, updateOrderStatus } from '../services/api.js'
+import AdminLogin from '../components/AdminLogin.jsx'
+import {
+  clearAdminSession,
+  getAdminProducts,
+  getOrders,
+  hasValidAdminSession,
+  updateOrderStatus,
+  updateProductVariant,
+} from '../services/api.js'
 import { formatCurrency } from '../utils/formatCurrency.js'
 import './admin.css'
 
@@ -65,6 +73,7 @@ function CustomerDetails({ order }) {
     <div className="admin-customer">
       <strong>{order.customer_name}</strong>
       <a href={`tel:${order.customer_phone}`}>{order.customer_phone}</a>
+      {order.customer_email && <a href={`mailto:${order.customer_email}`}>{order.customer_email}</a>}
       <span>{order.customer_address}</span>
       {order.order_note && <p><b>Not:</b> {order.order_note}</p>}
     </div>
@@ -91,8 +100,8 @@ function OrderCard({ order, updating, onStatusChange }) {
         <OrderItems items={order.items} />
       </div>
       <div className="admin-mobile-card-total">
-        <span>Toplam tutar</span>
-        <strong>{formatCurrency(order.total_amount)}</strong>
+        <span>Kargo: {formatCurrency(order.shipping_fee || 0)}</span>
+        <strong>Genel toplam: {formatCurrency(order.total_amount)}</strong>
       </div>
     </article>
   )
@@ -121,11 +130,126 @@ function KpiIcon({ type }) {
   )
 }
 
+function ProductVariantRow({ product, variant, onSave }) {
+  const [price, setPrice] = useState(String(Number(variant.price)))
+  const [stock, setStock] = useState(String(variant.stock))
+  const [saving, setSaving] = useState(false)
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    const parsedPrice = price.trim() === '' ? Number.NaN : Number(price)
+    const parsedStock = stock.trim() === '' ? Number.NaN : Number(stock)
+    if (!Number.isFinite(parsedPrice) || !Number.isSafeInteger(parsedStock)) {
+      return onSave(product, variant, { price: parsedPrice, stock: parsedStock })
+    }
+
+    setSaving(true)
+    try {
+      await onSave(product, variant, { price: parsedPrice, stock: parsedStock })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form className="admin-variant-row" onSubmit={handleSubmit}>
+      <div className="admin-variant-label">
+        <strong>{variant.weight_label}</strong>
+        <small>Varyant #{variant.id}</small>
+      </div>
+      <label className="admin-variant-input">
+        <span>Fiyat (TL)</span>
+        <input
+          type="number"
+          min="0"
+          max="99999999.99"
+          step="0.01"
+          value={price}
+          onChange={(event) => setPrice(event.target.value)}
+          required
+        />
+      </label>
+      <label className="admin-variant-input admin-stock-input">
+        <span>Stok</span>
+        <input
+          type="number"
+          min="0"
+          step="1"
+          value={stock}
+          onChange={(event) => setStock(event.target.value)}
+          required
+        />
+      </label>
+      <button className="admin-variant-save" type="submit" disabled={saving}>
+        {saving ? 'Kaydediliyor…' : 'Kaydet'}
+      </button>
+    </form>
+  )
+}
+
+function ProductManagement({ products, loading, error, onRetry, onSave }) {
+  return (
+    <section className="admin-products-section" aria-labelledby="admin-products-title">
+      <div className="admin-orders-heading">
+        <div>
+          <p className="admin-eyebrow"><span />ÜRÜN KATALOĞU</p>
+          <h2 id="admin-products-title">Ürünler &amp; Fiyatlar</h2>
+        </div>
+        <p className="admin-products-note">Fiyat ve stok değişiklikleri ürün vitrinine yansır.</p>
+      </div>
+      {error ? (
+        <div className="admin-state admin-error" role="alert">
+          <span className="admin-state-symbol">!</span>
+          <h3>Ürünlere ulaşılamadı</h3>
+          <p>{error}</p>
+          <button className="admin-retry" type="button" onClick={onRetry}>Yeniden dene</button>
+        </div>
+      ) : loading ? (
+        <div className="admin-table-frame" aria-label="Ürünler yükleniyor" aria-busy="true">
+          <div className="admin-loading-rows">
+            {Array.from({ length: 5 }, (_, index) => <div className="admin-loading-row" key={index} />)}
+          </div>
+        </div>
+      ) : (
+        <div className="admin-products-list">
+          {products.map((product) => (
+            <article className="admin-product-card" key={product.id}>
+              <div className="admin-product-heading">
+                <div>
+                  <span>{product.category}</span>
+                  <h3>{product.name}</h3>
+                </div>
+                <small>{product.variants.length} varyant</small>
+              </div>
+              <div className="admin-variants">
+                {product.variants.map((variant) => (
+                  <ProductVariantRow
+                    key={`${variant.id}-${variant.price}-${variant.stock}`}
+                    product={product}
+                    variant={variant}
+                    onSave={onSave}
+                  />
+                ))}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
 function AdminPage() {
+  const [authenticated, setAuthenticated] = useState(hasValidAdminSession)
+  const [activeTab, setActiveTab] = useState('orders')
   const [orders, setOrders] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [reloadToken, setReloadToken] = useState(0)
+  const [products, setProducts] = useState([])
+  const [productsLoading, setProductsLoading] = useState(false)
+  const [productsError, setProductsError] = useState('')
+  const [productsReloadToken, setProductsReloadToken] = useState(0)
   const [filter, setFilter] = useState('Tümü')
   const [search, setSearch] = useState('')
   const [updatingOrderId, setUpdatingOrderId] = useState(null)
@@ -139,11 +263,27 @@ function AdminPage() {
   }, [])
 
   useEffect(() => {
+    function handleUnauthorized() {
+      setAuthenticated(false)
+      setOrders([])
+      setProducts([])
+      setError('')
+    }
+    window.addEventListener('yakaci:admin-unauthorized', handleUnauthorized)
+    return () => window.removeEventListener('yakaci:admin-unauthorized', handleUnauthorized)
+  }, [])
+
+  useEffect(() => {
+    if (!authenticated) {
+      return undefined
+    }
+
     const controller = new AbortController()
 
     async function loadOrders() {
       try {
         setError('')
+        setLoading(true)
         const result = await getOrders({ signal: controller.signal })
         setOrders(result)
       } catch (requestError) {
@@ -161,7 +301,36 @@ function AdminPage() {
 
     loadOrders()
     return () => controller.abort()
-  }, [reloadToken])
+  }, [authenticated, reloadToken])
+
+  useEffect(() => {
+    if (!authenticated || activeTab !== 'products') {
+      return undefined
+    }
+    const controller = new AbortController()
+
+    async function loadProducts() {
+      try {
+        setProductsError('')
+        setProductsLoading(true)
+        const result = await getAdminProducts({ signal: controller.signal })
+        setProducts(result)
+      } catch (requestError) {
+        if (requestError.name !== 'AbortError') {
+          setProductsError(requestError instanceof TypeError
+            ? 'Sunucuya bağlanılamadı. Bağlantınızı kontrol edip yeniden deneyin.'
+            : requestError.message)
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setProductsLoading(false)
+        }
+      }
+    }
+
+    loadProducts()
+    return () => controller.abort()
+  }, [authenticated, activeTab, productsReloadToken])
 
   useEffect(() => () => window.clearTimeout(noticeTimeout.current), [])
 
@@ -214,6 +383,52 @@ function AdminPage() {
     }
   }
 
+  function logout() {
+    clearAdminSession()
+    setAuthenticated(false)
+    setOrders([])
+    setProducts([])
+    setActiveTab('orders')
+  }
+
+  async function saveProductVariant(product, variant, values) {
+    if (
+      !Number.isFinite(values.price) ||
+      values.price < 0 ||
+      Math.abs(values.price * 100 - Math.round(values.price * 100)) > 1e-7
+    ) {
+      showNotice('Fiyat 0 veya daha yüksek ve en fazla iki ondalık basamaklı olmalıdır.', 'error')
+      return
+    }
+    if (!Number.isSafeInteger(values.stock) || values.stock < 0) {
+      showNotice('Stok sıfır veya daha yüksek bir tam sayı olmalıdır.', 'error')
+      return
+    }
+
+    try {
+      const updatedVariant = await updateProductVariant(variant.id, values)
+      setProducts((currentProducts) => currentProducts.map((currentProduct) => (
+        currentProduct.id !== product.id
+          ? currentProduct
+          : {
+              ...currentProduct,
+              variants: currentProduct.variants.map((currentVariant) =>
+                currentVariant.id === updatedVariant.id ? updatedVariant : currentVariant,
+              ),
+            }
+      )))
+      showNotice('Güncellendi')
+    } catch (requestError) {
+      showNotice(requestError instanceof TypeError
+        ? 'Sunucuya bağlanılamadı. Değişiklik kaydedilemedi.'
+        : requestError.message, 'error')
+    }
+  }
+
+  if (!authenticated) {
+    return <AdminLogin onSuccess={() => setAuthenticated(true)} />
+  }
+
   return (
     <main className="admin-page">
       <header className="admin-header">
@@ -226,12 +441,26 @@ function AdminPage() {
             <span>SEYDİ YAKACI</span>
             <small>S U C U K L A R I</small>
           </Link>
-          <button className="admin-refresh" type="button" onClick={refreshOrders} disabled={loading}>
-            <svg className={loading ? 'refresh-spinning' : ''} viewBox="0 0 20 20" aria-hidden="true">
-              <path d="M16 8a6.5 6.5 0 0 0-11.2-2L3 8m0-4v4h4m-3 4a6.5 6.5 0 0 0 11.2 2L17 12m0 4v-4h-4" />
-            </svg>
-            Yenile
-          </button>
+          <div className="admin-header-actions">
+            <button
+              className="admin-refresh"
+              type="button"
+              onClick={activeTab === 'products'
+                ? () => setProductsReloadToken((token) => token + 1)
+                : refreshOrders}
+              disabled={activeTab === 'products' ? productsLoading : loading}
+            >
+              <svg
+                className={(activeTab === 'products' ? productsLoading : loading) ? 'refresh-spinning' : ''}
+                viewBox="0 0 20 20"
+                aria-hidden="true"
+              >
+                <path d="M16 8a6.5 6.5 0 0 0-11.2-2L3 8m0-4v4h4m-3 4a6.5 6.5 0 0 0 11.2 2L17 12m0 4v-4h-4" />
+              </svg>
+              Yenile
+            </button>
+            <button className="admin-logout" type="button" onClick={logout}>Çıkış Yap</button>
+          </div>
         </div>
       </header>
 
@@ -242,11 +471,43 @@ function AdminPage() {
             <h1>Seydi Yakacı <em>— Sipariş Yönetimi</em></h1>
             <p className="admin-subtitle">Siparişleri takip edin, hazırlık sürecini kolayca yönetin.</p>
           </div>
-          {!loading && !error && (
+          {activeTab === 'orders' && !loading && !error && (
             <span className="admin-updated-count">{orders.length} sipariş kayıtlı</span>
           )}
         </section>
 
+        <div className="admin-tabs" role="tablist" aria-label="Yönetim bölümleri">
+          <button
+            id="admin-orders-tab"
+            className={activeTab === 'orders' ? 'admin-tab admin-tab-active' : 'admin-tab'}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'orders'}
+            aria-controls="admin-tab-panel"
+            onClick={() => setActiveTab('orders')}
+          >
+            Siparişler
+          </button>
+          <button
+            id="admin-products-tab"
+            className={activeTab === 'products' ? 'admin-tab admin-tab-active' : 'admin-tab'}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'products'}
+            aria-controls="admin-tab-panel"
+            onClick={() => setActiveTab('products')}
+          >
+            Ürünler &amp; Fiyatlar
+          </button>
+        </div>
+
+        <div
+          id="admin-tab-panel"
+          role="tabpanel"
+          aria-labelledby={activeTab === 'orders' ? 'admin-orders-tab' : 'admin-products-tab'}
+        >
+          {activeTab === 'orders' ? (
+            <>
         <section className="admin-kpis" aria-label="Sipariş özeti">
           <article className="admin-kpi">
             <div className="admin-kpi-top">
@@ -351,7 +612,10 @@ function AdminPage() {
                         </td>
                         <td><CustomerDetails order={order} /></td>
                         <td><OrderItems items={order.items} /></td>
-                        <td><strong className="admin-order-total">{formatCurrency(order.total_amount)}</strong></td>
+                        <td>
+                          <strong className="admin-order-total">{formatCurrency(order.total_amount)}</strong>
+                          <small className="admin-order-shipping">Kargo: {formatCurrency(order.shipping_fee || 0)}</small>
+                        </td>
                         <td>
                           <StatusSelect
                             order={order}
@@ -382,6 +646,17 @@ function AdminPage() {
             </p>
           )}
         </section>
+            </>
+          ) : (
+            <ProductManagement
+              products={products}
+              loading={productsLoading}
+              error={productsError}
+              onRetry={() => setProductsReloadToken((token) => token + 1)}
+              onSave={saveProductVariant}
+            />
+          )}
+        </div>
       </div>
 
       {notice && (

@@ -3287,6 +3287,10 @@ a:focus-visible {
   transition: transform 700ms ease-in-out;
 }
 
+.product-banner-track.is-resetting {
+  transition: none !important;
+}
+
 .product-banner-slide {
   display: grid;
   width: 100%;

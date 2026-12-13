@@ -12,7 +12,7 @@ function ProductBannerSlider({ onAddToCart }) {
   const [selectedVariantId, setSelectedVariantId] = useState(null)
   const [failedImages, setFailedImages] = useState(() => new Set())
   const touchStartX = useRef(null)
-  const activeProduct = products[activeIndex]
+  const activeProduct = products[activeIndex % products.length]
   const selectedProduct = products.find((product) => product.id === selectedProductId)
 
   useEffect(() => {
@@ -39,8 +39,8 @@ function ProductBannerSlider({ onAddToCart }) {
     }
 
     const intervalId = window.setInterval(() => {
-      setActiveIndex((index) => (index + 1) % products.length)
-    }, 5000)
+      setActiveIndex((index) => (index === products.length - 1 ? products.length : (index + 1) % products.length))
+    }, 4000)
 
     return () => window.clearInterval(intervalId)
   }, [paused, products.length, selectedProductId])
@@ -48,8 +48,28 @@ function ProductBannerSlider({ onAddToCart }) {
   const closeDetails = useCallback(() => setSelectedProductId(null), [])
 
   const showProduct = useCallback((index) => {
-    setActiveIndex((index + products.length) % products.length)
+    const targetIndex = (index + products.length) % products.length
+    setActiveIndex((currentIndex) => {
+      const currentProductIndex = currentIndex % products.length
+      return currentProductIndex === products.length - 1 && targetIndex === 0
+        ? products.length
+        : targetIndex
+    })
   }, [products.length])
+
+  const handleTrackTransitionEnd = (event) => {
+    if (event.target !== event.currentTarget || event.propertyName !== 'transform' || activeIndex !== products.length) {
+      return
+    }
+
+    const track = event.currentTarget
+    track.classList.add('is-resetting')
+    setActiveIndex(0)
+    window.requestAnimationFrame(() => {
+      track.getBoundingClientRect()
+      window.requestAnimationFrame(() => track.classList.remove('is-resetting'))
+    })
+  }
 
   const openDetails = (product) => {
     setSelectedVariantId(product.variants?.[0]?.id ?? null)
@@ -101,18 +121,21 @@ function ProductBannerSlider({ onAddToCart }) {
           className="product-banner-track flex transition-transform duration-700 ease-in-out"
           style={{ transform: `translateX(-${activeIndex * 100}%)` }}
           aria-live="polite"
+          onTransitionEnd={handleTrackTransitionEnd}
         >
-          {products.map((product, index) => {
+          {[...products, products[0]].map((product, index) => {
+            const productIndex = index % products.length
             const startingPrice = product.variants?.[0]?.price
             const priceLabel = startingPrice === undefined
               ? 'Gramaj seçeneklerini inceleyin'
               : `${formatCurrency(startingPrice).replace(/^₺\s*/u, '').replace(/\s*₺$/u, '')} TL’den başlayan fiyatlarla`
             const imageFailed = failedImages.has(product.id)
+            const isLoopClone = index === products.length
 
             return (
               <div
                 className="product-banner-slide min-h-[520px] md:h-[440px] lg:h-[480px] w-full shrink-0 overflow-hidden"
-                key={product.id}
+                key={isLoopClone ? `${product.id}-loop-clone` : product.id}
                 aria-hidden={index !== activeIndex}
                 inert={index !== activeIndex}
               >
@@ -127,7 +150,7 @@ function ProductBannerSlider({ onAddToCart }) {
                       src={product.image_url}
                       alt={product.name}
                       className="w-full h-full object-cover object-center"
-                      loading={index === 0 ? 'eager' : 'lazy'}
+                      loading={productIndex === 0 ? 'eager' : 'lazy'}
                       onError={() => {
                         setFailedImages((images) => new Set(images).add(product.id))
                       }}
@@ -159,7 +182,7 @@ function ProductBannerSlider({ onAddToCart }) {
                     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg>
                   </button>
                   <span className="product-banner-index">
-                    {String(index + 1).padStart(2, '0')} <i /> {String(products.length).padStart(2, '0')}
+                    {String(productIndex + 1).padStart(2, '0')} <i /> {String(products.length).padStart(2, '0')}
                   </span>
                 </div>
               </div>
@@ -189,11 +212,11 @@ function ProductBannerSlider({ onAddToCart }) {
         <div className="product-banner-dots">
           {products.map((product, index) => (
             <button
-              className={`product-banner-dot${index === activeIndex ? ' is-active' : ''}`}
+              className={`product-banner-dot${index === activeIndex % products.length ? ' is-active' : ''}`}
               key={product.id}
               type="button"
               aria-label={`${index + 1}. ürünü göster: ${product.name}`}
-              aria-pressed={index === activeIndex}
+              aria-pressed={index === activeIndex % products.length}
               onClick={() => showProduct(index)}
             />
           ))}

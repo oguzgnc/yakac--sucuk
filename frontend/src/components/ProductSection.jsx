@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { productImageUrl } from '../config/api.js'
 import { getProducts } from '../services/api.js'
 import { formatCurrency } from '../utils/formatCurrency.js'
 import ProductDetailModal from './ProductDetailModal.jsx'
@@ -96,7 +97,7 @@ function ProductCard({ product, onAddToCart }) {
           {product.image_url && !imageError ? (
             <img
               className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-              src={product.image_url}
+              src={productImageUrl(product.image_url)}
               alt={product.name}
               loading="lazy"
               onError={() => setImageError(true)}

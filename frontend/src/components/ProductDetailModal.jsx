@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { productImageUrl } from '../config/api.js'
 import { formatCurrency } from '../utils/formatCurrency.js'
 
 function ProductDetailModal({
@@ -49,7 +50,7 @@ function ProductDetailModal({
   const productImage = product.image_url && failedImageUrl !== product.image_url ? (
     <img
       className="detail-product-image"
-      src={product.image_url}
+      src={productImageUrl(product.image_url)}
       alt={product.name}
       onError={() => setFailedImageUrl(product.image_url)}
     />

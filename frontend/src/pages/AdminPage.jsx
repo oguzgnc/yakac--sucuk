@@ -3,13 +3,20 @@ import { Link } from 'react-router-dom'
 import AdminLogin from '../components/AdminLogin.jsx'
 import {
   clearAdminSession,
+  createAdminProduct,
+  createProductVariant,
+  deleteAdminProduct,
+  deleteProductVariant,
   getAdminProducts,
   getOrders,
   hasValidAdminSession,
+  updateAdminProduct,
   updateOrderStatus,
   updateOrderShipping,
   updateProductVariant,
+  uploadProductImage as uploadProductImageApi,
 } from '../services/api.js'
+import { productImageUrl } from '../config/api.js'
 import { formatCurrency } from '../utils/formatCurrency.js'
 import './admin.css'
 
@@ -205,7 +212,255 @@ function KpiIcon({ type }) {
   )
 }
 
-function ProductVariantRow({ product, variant, onSave }) {
+const PRODUCT_CATEGORIES = ['Sucuk', 'Pastırma', 'Et & Köfte']
+
+function ProductImageInput({ preview, onChange, required = false }) {
+  return (
+    <label className="admin-image-upload">
+      {preview ? (
+        <img src={preview} alt="Ürün görseli önizlemesi" />
+      ) : (
+        <span>Bilgisayardan görsel seçin</span>
+      )}
+      <input
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        onChange={onChange}
+        required={required}
+      />
+      <small>JPG, PNG veya WEBP · En fazla 10 MB</small>
+    </label>
+  )
+}
+
+function ProductDetailsEditor({ product, onSave, onUploadImage, onCancel }) {
+  const [name, setName] = useState(product.name)
+  const [description, setDescription] = useState(product.description || '')
+  const [category, setCategory] = useState(product.category)
+  const [file, setFile] = useState(null)
+  const [preview, setPreview] = useState(productImageUrl(product.image_url))
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => () => {
+    if (preview.startsWith('blob:')) URL.revokeObjectURL(preview)
+  }, [preview])
+
+  function chooseImage(event) {
+    const selectedFile = event.target.files?.[0]
+    if (!selectedFile) return
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(selectedFile.type) || selectedFile.size > 10 * 1024 * 1024) {
+      setError('JPG, PNG veya WEBP biçiminde, en fazla 10 MB boyutunda görsel seçiniz.')
+      setFile(null)
+      setPreview(productImageUrl(product.image_url))
+      event.target.value = ''
+      return
+    }
+    setError('')
+    setFile(selectedFile)
+    setPreview(URL.createObjectURL(selectedFile))
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    setSaving(true)
+    setError('')
+    try {
+      const uploaded = file ? await onUploadImage(file) : null
+      const saved = await onSave({
+        name: name.trim(),
+        description,
+        category,
+        image_url: uploaded?.image_url || product.image_url || '',
+      })
+      if (saved) onCancel()
+      else setError('Ürün bilgileri kaydedilemedi.')
+    } catch (saveError) {
+      setError(saveError.message || 'Ürün bilgileri kaydedilemedi.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form className="admin-product-form" onSubmit={handleSubmit}>
+      <label className="admin-product-field">
+        <span>Ürün adı</span>
+        <input value={name} onChange={(event) => setName(event.target.value)} maxLength={180} required />
+      </label>
+      <label className="admin-product-field">
+        <span>Kategori</span>
+        <select value={category} onChange={(event) => setCategory(event.target.value)} required>
+          {PRODUCT_CATEGORIES.map((item) => <option key={item}>{item}</option>)}
+        </select>
+      </label>
+      <label className="admin-product-field admin-description-field">
+        <span>Açıklama</span>
+        <textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={5000} rows={3} />
+      </label>
+      <div className="admin-product-field">
+        <span>Ürün fotoğrafı</span>
+        <ProductImageInput preview={preview} onChange={chooseImage} />
+      </div>
+      <div className="admin-form-actions">
+        {error && <p className="admin-form-error" role="alert">{error}</p>}
+        <button className="admin-variant-save" type="submit" disabled={saving}>
+          {saving ? 'Kaydediliyor…' : 'Bilgileri Kaydet'}
+        </button>
+        <button className="admin-secondary-button" type="button" onClick={onCancel}>Vazgeç</button>
+      </div>
+    </form>
+  )
+}
+
+function NewProductForm({ onCreate, onUploadImage, onCancel }) {
+  const [name, setName] = useState('')
+  const [description, setDescription] = useState('')
+  const [category, setCategory] = useState(PRODUCT_CATEGORIES[0])
+  const [file, setFile] = useState(null)
+  const [preview, setPreview] = useState('')
+  const [variants, setVariants] = useState([{ weight_label: '', price: '', stock: '100' }])
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => () => {
+    if (preview.startsWith('blob:')) URL.revokeObjectURL(preview)
+  }, [preview])
+
+  function chooseImage(event) {
+    const selectedFile = event.target.files?.[0]
+    if (!selectedFile) return
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(selectedFile.type) || selectedFile.size > 10 * 1024 * 1024) {
+      setError('JPG, PNG veya WEBP biçiminde, en fazla 10 MB boyutunda görsel seçiniz.')
+      setFile(null)
+      setPreview('')
+      event.target.value = ''
+      return
+    }
+    setError('')
+    setFile(selectedFile)
+    setPreview(URL.createObjectURL(selectedFile))
+  }
+
+  function updateVariant(index, key, value) {
+    setVariants((current) => current.map((variant, variantIndex) =>
+      variantIndex === index ? { ...variant, [key]: value } : variant,
+    ))
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    const parsedVariants = variants.map((variant) => ({
+      weight_label: variant.weight_label.trim(),
+      price: variant.price === '' ? Number.NaN : Number(variant.price),
+      stock: variant.stock === '' ? Number.NaN : Number(variant.stock),
+    }))
+    if (parsedVariants.some((variant) =>
+      !variant.weight_label ||
+      !Number.isFinite(variant.price) ||
+      variant.price < 0 ||
+      !Number.isSafeInteger(variant.stock) ||
+      variant.stock < 0,
+    )) {
+      setError('Her gramaj için geçerli bir ad, fiyat ve stok giriniz.')
+      return
+    }
+
+    setSaving(true)
+    setError('')
+    try {
+      const uploaded = file ? await onUploadImage(file) : null
+      const created = await onCreate({
+        name: name.trim(),
+        description,
+        category,
+        image_url: uploaded?.image_url || '',
+        variants: parsedVariants,
+      })
+      if (created) onCancel()
+      else setError('Ürün oluşturulamadı.')
+    } catch (createError) {
+      setError(createError.message || 'Ürün oluşturulamadı.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form className="admin-product-form admin-new-product-form" onSubmit={handleSubmit}>
+      <div className="admin-product-form-heading">
+        <h3>Yeni ürün bilgileri</h3>
+        <button className="admin-secondary-button" type="button" onClick={onCancel}>Kapat</button>
+      </div>
+      <label className="admin-product-field">
+        <span>Ürün adı</span>
+        <input value={name} onChange={(event) => setName(event.target.value)} maxLength={180} required />
+      </label>
+      <label className="admin-product-field">
+        <span>Kategori</span>
+        <select value={category} onChange={(event) => setCategory(event.target.value)} required>
+          {PRODUCT_CATEGORIES.map((item) => <option key={item}>{item}</option>)}
+        </select>
+      </label>
+      <label className="admin-product-field admin-description-field">
+        <span>Açıklama</span>
+        <textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={5000} rows={3} />
+      </label>
+      <div className="admin-product-field">
+        <span>Ürün fotoğrafı</span>
+        <ProductImageInput preview={preview} onChange={chooseImage} />
+      </div>
+      <div className="admin-new-variants">
+        <div className="admin-variant-list-heading">
+          <strong>Gramaj, fiyat ve stok</strong>
+          <button
+            className="admin-secondary-button"
+            type="button"
+            onClick={() => setVariants((current) => [...current, { weight_label: '', price: '', stock: '100' }])}
+          >
+            + Gramaj ekle
+          </button>
+        </div>
+        {variants.map((variant, index) => (
+          <div className="admin-new-variant-row" key={index}>
+            <label className="admin-product-field">
+              <span>Gramaj</span>
+              <input value={variant.weight_label} onChange={(event) => updateVariant(index, 'weight_label', event.target.value)} maxLength={50} placeholder="500g" required />
+            </label>
+            <label className="admin-product-field">
+              <span>Fiyat (TL)</span>
+              <input type="number" min="0" step="0.01" value={variant.price} onChange={(event) => updateVariant(index, 'price', event.target.value)} required />
+            </label>
+            <label className="admin-product-field">
+              <span>Stok</span>
+              <input type="number" min="0" step="1" value={variant.stock} onChange={(event) => updateVariant(index, 'stock', event.target.value)} required />
+            </label>
+            {variants.length > 1 && (
+              <button
+                className="admin-delete-button"
+                type="button"
+                aria-label={`${variant.weight_label || 'Yeni'} gramaj satırını kaldır`}
+                onClick={() => setVariants((current) => current.filter((_, variantIndex) => variantIndex !== index))}
+              >
+                Kaldır
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      <div className="admin-form-actions">
+        {error && <p className="admin-form-error" role="alert">{error}</p>}
+        <button className="admin-variant-save" type="submit" disabled={saving}>
+          {saving ? 'Oluşturuluyor…' : 'Ürünü Oluştur'}
+        </button>
+        <button className="admin-secondary-button" type="button" onClick={onCancel}>Vazgeç</button>
+      </div>
+    </form>
+  )
+}
+
+function ProductVariantRow({ product, variant, onSave, onDelete }) {
+  const [weightLabel, setWeightLabel] = useState(variant.weight_label)
   const [price, setPrice] = useState(String(Number(variant.price)))
   const [stock, setStock] = useState(String(variant.stock))
   const [saving, setSaving] = useState(false)
@@ -214,13 +469,13 @@ function ProductVariantRow({ product, variant, onSave }) {
     event.preventDefault()
     const parsedPrice = price.trim() === '' ? Number.NaN : Number(price)
     const parsedStock = stock.trim() === '' ? Number.NaN : Number(stock)
-    if (!Number.isFinite(parsedPrice) || !Number.isSafeInteger(parsedStock)) {
-      return onSave(product, variant, { price: parsedPrice, stock: parsedStock })
+    if (!weightLabel.trim() || !Number.isFinite(parsedPrice) || !Number.isSafeInteger(parsedStock)) {
+      return onSave(product, variant, { weight_label: weightLabel.trim(), price: parsedPrice, stock: parsedStock })
     }
 
     setSaving(true)
     try {
-      await onSave(product, variant, { price: parsedPrice, stock: parsedStock })
+      await onSave(product, variant, { weight_label: weightLabel.trim(), price: parsedPrice, stock: parsedStock })
     } finally {
       setSaving(false)
     }
@@ -229,7 +484,10 @@ function ProductVariantRow({ product, variant, onSave }) {
   return (
     <form className="admin-variant-row" onSubmit={handleSubmit}>
       <div className="admin-variant-label">
-        <strong>{variant.weight_label}</strong>
+        <label className="admin-variant-input">
+          <span>Gramaj</span>
+          <input value={weightLabel} onChange={(event) => setWeightLabel(event.target.value)} maxLength={50} required />
+        </label>
         <small>Varyant #{variant.id}</small>
       </div>
       <label className="admin-variant-input">
@@ -258,11 +516,94 @@ function ProductVariantRow({ product, variant, onSave }) {
       <button className="admin-variant-save" type="submit" disabled={saving}>
         {saving ? 'Kaydediliyor…' : 'Kaydet'}
       </button>
+      <button
+        className="admin-delete-button"
+        type="button"
+        onClick={() => onDelete(product, variant)}
+      >
+        Sil
+      </button>
     </form>
   )
 }
 
-function ProductManagement({ products, loading, error, onRetry, onSave }) {
+function AddProductVariant({ product, onCreate }) {
+  const [open, setOpen] = useState(false)
+  const [weightLabel, setWeightLabel] = useState('')
+  const [price, setPrice] = useState('')
+  const [stock, setStock] = useState('100')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    setSaving(true)
+    try {
+      const created = await onCreate(product, {
+        weight_label: weightLabel.trim(),
+        price: Number(price),
+        stock: Number(stock),
+      })
+      if (created) {
+        setWeightLabel('')
+        setPrice('')
+        setStock('100')
+        setOpen(false)
+      } else {
+        setError('Gramaj eklenemedi.')
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (!open) {
+    return (
+      <button className="admin-add-variant-toggle" type="button" onClick={() => setOpen(true)}>
+        + Yeni Gramaj Seçeneği Ekle
+      </button>
+    )
+  }
+
+  return (
+    <form className="admin-add-variant-form" onSubmit={handleSubmit}>
+      <label className="admin-product-field">
+        <span>Gramaj adı</span>
+        <input value={weightLabel} onChange={(event) => setWeightLabel(event.target.value)} maxLength={50} placeholder="500g" required />
+      </label>
+      <label className="admin-product-field">
+        <span>Fiyat (TL)</span>
+        <input type="number" min="0" step="0.01" value={price} onChange={(event) => setPrice(event.target.value)} required />
+      </label>
+      <label className="admin-product-field">
+        <span>Stok</span>
+        <input type="number" min="0" step="1" value={stock} onChange={(event) => setStock(event.target.value)} required />
+      </label>
+      <button className="admin-variant-save" type="submit" disabled={saving}>
+        {saving ? 'Ekleniyor…' : 'Gramajı Ekle'}
+      </button>
+      <button className="admin-secondary-button" type="button" onClick={() => setOpen(false)}>Vazgeç</button>
+      {error && <p className="admin-form-error" role="alert">{error}</p>}
+    </form>
+  )
+}
+
+function ProductManagement({
+  products,
+  loading,
+  error,
+  onRetry,
+  onSave,
+  onCreate,
+  onUpdate,
+  onDelete,
+  onCreateVariant,
+  onDeleteVariant,
+  onUploadImage,
+}) {
+  const [addingProduct, setAddingProduct] = useState(false)
+  const [editingProductId, setEditingProductId] = useState(null)
+
   return (
     <section className="admin-products-section" aria-labelledby="admin-products-title">
       <div className="admin-orders-heading">
@@ -270,8 +611,20 @@ function ProductManagement({ products, loading, error, onRetry, onSave }) {
           <p className="admin-eyebrow"><span />ÜRÜN KATALOĞU</p>
           <h2 id="admin-products-title">Ürünler &amp; Fiyatlar</h2>
         </div>
-        <p className="admin-products-note">Fiyat ve stok değişiklikleri ürün vitrinine yansır.</p>
+        <div className="admin-products-heading-actions">
+          <p className="admin-products-note">Ürün bilgileri ve varyantları buradan yönetilir.</p>
+          <button className="admin-variant-save" type="button" onClick={() => setAddingProduct((value) => !value)}>
+            {addingProduct ? 'Yeni Ürünü Kapat' : '+ Yeni Ürün Ekle'}
+          </button>
+        </div>
       </div>
+      {addingProduct && (
+        <NewProductForm
+          onCreate={onCreate}
+          onUploadImage={onUploadImage}
+          onCancel={() => setAddingProduct(false)}
+        />
+      )}
       {error ? (
         <div className="admin-state admin-error" role="alert">
           <span className="admin-state-symbol">!</span>
@@ -290,22 +643,62 @@ function ProductManagement({ products, loading, error, onRetry, onSave }) {
           {products.map((product) => (
             <article className="admin-product-card" key={product.id}>
               <div className="admin-product-heading">
+                {product.image_url ? (
+                  <img className="admin-product-thumbnail" src={productImageUrl(product.image_url)} alt="" />
+                ) : (
+                  <div className="admin-product-thumbnail admin-product-thumbnail-empty" aria-hidden="true">YK</div>
+                )}
                 <div>
                   <span>{product.category}</span>
                   <h3>{product.name}</h3>
                 </div>
-                <small>{product.variants.length} varyant</small>
+                <div className="admin-product-actions">
+                  <small>{product.variants.length} varyant</small>
+                  <button
+                    className="admin-secondary-button"
+                    type="button"
+                    onClick={() => setEditingProductId((id) => id === product.id ? null : product.id)}
+                  >
+                    Bilgileri &amp; Fotoğrafı Düzenle
+                  </button>
+                  <button
+                    className="admin-delete-button"
+                    type="button"
+                    onClick={() => {
+                      if (window.confirm(`"${product.name}" ürününü silmek istediğinize emin misiniz? Sipariş geçmişinde kullanıldıysa arşivlenir.`)) {
+                        onDelete(product)
+                      }
+                    }}
+                  >
+                    Ürünü Sil
+                  </button>
+                </div>
               </div>
+              {editingProductId === product.id && (
+                <ProductDetailsEditor
+                  key={product.id}
+                  product={product}
+                  onSave={(details) => onUpdate(product, details)}
+                  onUploadImage={onUploadImage}
+                  onCancel={() => setEditingProductId(null)}
+                />
+              )}
               <div className="admin-variants">
                 {product.variants.map((variant) => (
                   <ProductVariantRow
-                    key={`${variant.id}-${variant.price}-${variant.stock}`}
+                    key={`${variant.id}-${variant.weight_label}-${variant.price}-${variant.stock}`}
                     product={product}
                     variant={variant}
                     onSave={onSave}
+                    onDelete={(currentProduct, currentVariant) => {
+                      if (window.confirm(`${currentVariant.weight_label} gramajını silmek istediğinize emin misiniz?`)) {
+                        onDeleteVariant(currentProduct, currentVariant)
+                      }
+                    }}
                   />
                 ))}
               </div>
+              <AddProductVariant product={product} onCreate={onCreateVariant} />
             </article>
           ))}
         </div>
@@ -509,6 +902,10 @@ function AdminPage() {
   }
 
   async function saveProductVariant(product, variant, values) {
+    if (!values.weight_label || values.weight_label.length > 50) {
+      showNotice('Gramaj adı 1 ile 50 karakter arasında olmalıdır.', 'error')
+      return null
+    }
     if (
       !Number.isFinite(values.price) ||
       values.price < 0 ||
@@ -535,9 +932,92 @@ function AdminPage() {
             }
       )))
       showNotice('Güncellendi')
+      return updatedVariant
     } catch (requestError) {
       showNotice(requestError instanceof TypeError
         ? 'Sunucuya bağlanılamadı. Değişiklik kaydedilemedi.'
+        : requestError.message, 'error')
+      return null
+    }
+  }
+
+  async function createProduct(productInput) {
+    try {
+      const createdProduct = await createAdminProduct(productInput)
+      setProducts((currentProducts) => [...currentProducts, createdProduct])
+      showNotice('Ürün oluşturuldu.')
+      return createdProduct
+    } catch (requestError) {
+      showNotice(requestError instanceof TypeError
+        ? 'Sunucuya bağlanılamadı. Ürün oluşturulamadı.'
+        : requestError.message, 'error')
+      return null
+    }
+  }
+
+  async function updateProduct(product, details) {
+    try {
+      const updatedProduct = await updateAdminProduct(product.id, details)
+      setProducts((currentProducts) => currentProducts.map((currentProduct) =>
+        currentProduct.id === product.id
+          ? { ...currentProduct, ...updatedProduct, variants: currentProduct.variants }
+          : currentProduct,
+      ))
+      showNotice('Ürün bilgileri güncellendi.')
+      return updatedProduct
+    } catch (requestError) {
+      showNotice(requestError instanceof TypeError
+        ? 'Sunucuya bağlanılamadı. Ürün güncellenemedi.'
+        : requestError.message, 'error')
+      return null
+    }
+  }
+
+  async function removeProduct(product) {
+    try {
+      const result = await deleteAdminProduct(product.id)
+      setProducts((currentProducts) => currentProducts.filter((entry) => entry.id !== product.id))
+      showNotice(result.archived ? 'Ürün sipariş geçmişi nedeniyle arşivlendi.' : 'Ürün silindi.')
+    } catch (requestError) {
+      showNotice(requestError instanceof TypeError
+        ? 'Sunucuya bağlanılamadı. Ürün silinemedi.'
+        : requestError.message, 'error')
+    }
+  }
+
+  async function addProductVariant(product, values) {
+    try {
+      const variant = await createProductVariant(product.id, values)
+      setProducts((currentProducts) => currentProducts.map((currentProduct) =>
+        currentProduct.id === product.id
+          ? { ...currentProduct, variants: [...currentProduct.variants, variant] }
+          : currentProduct,
+      ))
+      showNotice('Yeni gramaj seçeneği eklendi.')
+      return variant
+    } catch (requestError) {
+      showNotice(requestError instanceof TypeError
+        ? 'Sunucuya bağlanılamadı. Gramaj eklenemedi.'
+        : requestError.message, 'error')
+      return null
+    }
+  }
+
+  async function removeProductVariant(product, variant) {
+    try {
+      await deleteProductVariant(variant.id)
+      setProducts((currentProducts) => currentProducts.map((currentProduct) =>
+        currentProduct.id === product.id
+          ? {
+              ...currentProduct,
+              variants: currentProduct.variants.filter((entry) => entry.id !== variant.id),
+            }
+          : currentProduct,
+      ))
+      showNotice('Gramaj seçeneği silindi.')
+    } catch (requestError) {
+      showNotice(requestError instanceof TypeError
+        ? 'Sunucuya bağlanılamadı. Gramaj silinemedi.'
         : requestError.message, 'error')
     }
   }
@@ -785,6 +1265,12 @@ function AdminPage() {
               error={productsError}
               onRetry={() => setProductsReloadToken((token) => token + 1)}
               onSave={saveProductVariant}
+              onCreate={createProduct}
+              onUpdate={updateProduct}
+              onDelete={removeProduct}
+              onCreateVariant={addProductVariant}
+              onDeleteVariant={removeProductVariant}
+              onUploadImage={uploadProductImageApi}
             />
           )}
         </div>

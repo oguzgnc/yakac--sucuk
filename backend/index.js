@@ -1,8 +1,12 @@
 require('dotenv').config()
 
 const cors = require('cors')
+const crypto = require('crypto')
 const express = require('express')
+const fs = require('fs')
 const jwt = require('jsonwebtoken')
+const path = require('path')
+const multer = require('multer')
 const pool = require('./db')
 const requireAdmin = require('./middleware/authMiddleware')
 const {
@@ -15,9 +19,95 @@ const port = Number(process.env.PORT) || 5000
 const orderStatuses = ['Hazırlanıyor', 'Kargolandı', 'Teslim Edildi', 'İptal']
 const shippingFeeCents = 12000
 const freeShippingThresholdCents = 150000
+const uploadsDirectory = path.join(__dirname, 'uploads')
+const imageTypes = {
+  'image/jpeg': { extension: 'jpg', signature: (buffer) => buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff },
+  'image/png': { extension: 'png', signature: (buffer) => buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
+  'image/webp': { extension: 'webp', signature: (buffer) => buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP' },
+}
+
+fs.mkdirSync(uploadsDirectory, { recursive: true })
+
+const imageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+  fileFilter(req, file, callback) {
+    callback(null, Object.hasOwn(imageTypes, file.mimetype))
+  },
+})
+
+function handleImageUpload(req, res, next) {
+  imageUpload.single('image')(req, res, (error) => {
+    if (!error) {
+      return next()
+    }
+
+    const status = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400
+    const message = error.code === 'LIMIT_FILE_SIZE'
+      ? 'Görsel boyutu en fazla 10 MB olabilir'
+      : 'Yalnızca JPG, PNG veya WEBP görseli yükleyebilirsiniz'
+    res.status(status).json({ error: message })
+  })
+}
+
+function validateProductInput(input, includeVariants = false) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return 'Ürün bilgileri geçersiz'
+  }
+  const { name, description, category, image_url: imageUrl } = input
+  if (typeof name !== 'string' || !name.trim() || name.trim().length > 180) {
+    return 'Ürün adı 1 ile 180 karakter arasında olmalıdır'
+  }
+  if (typeof description !== 'string' || description.length > 5000) {
+    return 'Ürün açıklaması en fazla 5.000 karakter olabilir'
+  }
+  if (!['Sucuk', 'Pastırma', 'Et & Köfte'].includes(category)) {
+    return 'Geçerli bir ürün kategorisi seçiniz'
+  }
+  if (
+    typeof imageUrl !== 'string' ||
+    imageUrl.length > 2048 ||
+    (imageUrl && !/^\/(?:images|uploads)\/[A-Za-z0-9._-]+$/.test(imageUrl))
+  ) {
+    return 'Ürün görsel yolu geçersiz'
+  }
+  if (includeVariants) {
+    if (!Array.isArray(input.variants) || input.variants.length < 1 || input.variants.length > 100) {
+      return 'En az bir ürün gramajı eklemelisiniz'
+    }
+    for (const variant of input.variants) {
+      const error = validateVariantInput(variant)
+      if (error) return error
+    }
+  }
+  return null
+}
+
+function validateVariantInput(variant) {
+  if (!variant || typeof variant !== 'object' || Array.isArray(variant)) {
+    return 'Gramaj bilgileri geçersiz'
+  }
+  if (typeof variant.weight_label !== 'string' || !variant.weight_label.trim() || variant.weight_label.trim().length > 50) {
+    return 'Gramaj adı 1 ile 50 karakter arasında olmalıdır'
+  }
+  if (
+    typeof variant.price !== 'number' ||
+    !Number.isFinite(variant.price) ||
+    variant.price < 0 ||
+    variant.price > 99999999.99 ||
+    Math.abs(variant.price * 100 - Math.round(variant.price * 100)) > 1e-7
+  ) {
+    return 'Fiyat geçersiz; en fazla iki ondalık basamak kullanın'
+  }
+  if (!Number.isSafeInteger(variant.stock) || variant.stock < 0 || variant.stock > 2147483647) {
+    return 'Stok sıfır veya daha yüksek bir tam sayı olmalıdır'
+  }
+  return null
+}
 
 app.use(cors())
 app.use(express.json())
+app.use('/uploads', express.static(uploadsDirectory, { fallthrough: false, index: false }))
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' })
@@ -475,9 +565,281 @@ app.patch('/api/orders/:id/shipping', requireAdmin, async (req, res) => {
   }
 })
 
+app.post('/api/admin/upload', requireAdmin, handleImageUpload, async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ error: 'Yüklenecek görsel seçiniz' })
+  }
+  const imageType = imageTypes[req.file.mimetype]
+  if (!imageType || !imageType.signature(req.file.buffer)) {
+    return res.status(400).json({ error: 'Dosya içeriği geçerli bir JPG, PNG veya WEBP görseli değil' })
+  }
+
+  const filename = `urun-${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${imageType.extension}`
+  try {
+    await fs.promises.writeFile(path.join(uploadsDirectory, filename), req.file.buffer, { flag: 'wx' })
+    res.status(201).json({ image_url: `/uploads/${filename}` })
+  } catch (error) {
+    console.error('Failed to save product image:', error)
+    res.status(500).json({ error: 'Ürün görseli kaydedilemedi' })
+  }
+})
+
+app.get('/api/admin/products', requireAdmin, async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT
+        p.id,
+        p.name,
+        p.description,
+        p.category,
+        p.image_url,
+        p.is_active,
+        p.created_at,
+        COALESCE(
+          json_agg(
+            json_build_object(
+              'id', v.id,
+              'product_id', v.product_id,
+              'weight_label', v.weight_label,
+              'price', v.price,
+              'stock', v.stock
+            ) ORDER BY v.id
+          ) FILTER (WHERE v.id IS NOT NULL),
+          '[]'::json
+        ) AS variants
+      FROM products p
+      LEFT JOIN product_variants v ON v.product_id = p.id
+      WHERE p.is_active = TRUE
+      GROUP BY p.id
+      ORDER BY p.id
+    `)
+    res.json(result.rows)
+  } catch (error) {
+    console.error('Failed to fetch admin products:', error)
+    res.status(500).json({ error: 'Ürünler alınamadı' })
+  }
+})
+
+app.post('/api/admin/products', requireAdmin, async (req, res) => {
+  const validationError = validateProductInput(req.body, true)
+  if (validationError) {
+    return res.status(400).json({ error: validationError })
+  }
+
+  let client
+  let transactionStarted = false
+  try {
+    client = await pool.connect()
+    await client.query('BEGIN')
+    transactionStarted = true
+    const { name, description, category, image_url: imageUrl, variants } = req.body
+    const productResult = await client.query(
+      `INSERT INTO products (name, description, category, image_url)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, name, description, category, image_url, is_active, created_at`,
+      [name.trim(), description, category, imageUrl],
+    )
+    const product = productResult.rows[0]
+    const insertedVariants = []
+    for (const variant of variants) {
+      const result = await client.query(
+        `INSERT INTO product_variants (product_id, weight_label, price, stock)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id, product_id, weight_label, price, stock`,
+        [product.id, variant.weight_label.trim(), variant.price.toFixed(2), variant.stock],
+      )
+      insertedVariants.push(result.rows[0])
+    }
+    await client.query('COMMIT')
+    transactionStarted = false
+    res.status(201).json({ ...product, variants: insertedVariants })
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query('ROLLBACK')
+      } catch (rollbackError) {
+        console.error('Failed to roll back product creation:', rollbackError)
+      }
+    }
+    console.error('Failed to create admin product:', error)
+    res.status(500).json({ error: 'Ürün oluşturulamadı' })
+  } finally {
+    if (client) client.release()
+  }
+})
+
+app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
+  const productId = Number(req.params.id)
+  const validationError = validateProductInput(req.body)
+  if (!Number.isSafeInteger(productId) || productId <= 0) {
+    return res.status(400).json({ error: 'Geçersiz ürün numarası' })
+  }
+  if (validationError) {
+    return res.status(400).json({ error: validationError })
+  }
+
+  try {
+    const { name, description, category, image_url: imageUrl } = req.body
+    const result = await pool.query(
+      `UPDATE products
+       SET name = $1, description = $2, category = $3, image_url = $4
+       WHERE id = $5 AND is_active = TRUE
+       RETURNING id, name, description, category, image_url, is_active, created_at`,
+      [name.trim(), description, category, imageUrl, productId],
+    )
+    if (!result.rows.length) {
+      return res.status(404).json({ error: 'Ürün bulunamadı' })
+    }
+    res.json(result.rows[0])
+  } catch (error) {
+    console.error('Failed to update admin product:', error)
+    res.status(500).json({ error: 'Ürün bilgileri güncellenemedi' })
+  }
+})
+
+app.delete('/api/admin/products/:id', requireAdmin, async (req, res) => {
+  const productId = Number(req.params.id)
+  if (!Number.isSafeInteger(productId) || productId <= 0) {
+    return res.status(400).json({ error: 'Geçersiz ürün numarası' })
+  }
+
+  try {
+    const result = await pool.query('DELETE FROM products WHERE id = $1 RETURNING id', [productId])
+    if (!result.rows.length) {
+      return res.status(404).json({ error: 'Ürün bulunamadı' })
+    }
+    res.json({ deleted: true, archived: false })
+  } catch (error) {
+    if (error.code === '23503') {
+      try {
+        const archived = await pool.query(
+          'UPDATE products SET is_active = FALSE WHERE id = $1 RETURNING id',
+          [productId],
+        )
+        if (!archived.rows.length) {
+          return res.status(404).json({ error: 'Ürün bulunamadı' })
+        }
+        return res.json({ deleted: true, archived: true })
+      } catch (archiveError) {
+        console.error('Failed to archive referenced product:', archiveError)
+        return res.status(500).json({ error: 'Ürün arşivlenemedi' })
+      }
+    }
+    console.error('Failed to delete admin product:', error)
+    res.status(500).json({ error: 'Ürün silinemedi' })
+  }
+})
+
+app.post('/api/admin/products/:id/variants', requireAdmin, async (req, res) => {
+  const productId = Number(req.params.id)
+  const validationError = validateVariantInput(req.body)
+  if (!Number.isSafeInteger(productId) || productId <= 0) {
+    return res.status(400).json({ error: 'Geçersiz ürün numarası' })
+  }
+  if (validationError) {
+    return res.status(400).json({ error: validationError })
+  }
+
+  let client
+  let transactionStarted = false
+  try {
+    client = await pool.connect()
+    await client.query('BEGIN')
+    transactionStarted = true
+    const product = await client.query(
+      'SELECT id FROM products WHERE id = $1 AND is_active = TRUE FOR UPDATE',
+      [productId],
+    )
+    if (!product.rows.length) {
+      await client.query('ROLLBACK')
+      transactionStarted = false
+      return res.status(404).json({ error: 'Ürün bulunamadı' })
+    }
+    const { weight_label: weightLabel, price, stock } = req.body
+    const result = await client.query(
+      `INSERT INTO product_variants (product_id, weight_label, price, stock)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, product_id, weight_label, price, stock`,
+      [productId, weightLabel.trim(), price.toFixed(2), stock],
+    )
+    await client.query('COMMIT')
+    transactionStarted = false
+    res.status(201).json(result.rows[0])
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query('ROLLBACK')
+      } catch (rollbackError) {
+        console.error('Failed to roll back variant creation:', rollbackError)
+      }
+    }
+    console.error('Failed to create product variant:', error)
+    res.status(500).json({ error: 'Yeni gramaj seçeneği eklenemedi' })
+  } finally {
+    if (client) client.release()
+  }
+})
+
+app.delete('/api/admin/variants/:id', requireAdmin, async (req, res) => {
+  const variantId = Number(req.params.id)
+  if (!Number.isSafeInteger(variantId) || variantId <= 0) {
+    return res.status(400).json({ error: 'Geçersiz varyant numarası' })
+  }
+
+  let client
+  let transactionStarted = false
+  try {
+    client = await pool.connect()
+    await client.query('BEGIN')
+    transactionStarted = true
+    const variant = await client.query(
+      `SELECT v.id, v.product_id
+       FROM product_variants v
+       JOIN products p ON p.id = v.product_id
+       WHERE v.id = $1 AND p.is_active = TRUE
+       FOR UPDATE OF p, v`,
+      [variantId],
+    )
+    if (!variant.rows.length) {
+      await client.query('ROLLBACK')
+      transactionStarted = false
+      return res.status(404).json({ error: 'Ürün varyantı bulunamadı' })
+    }
+    const productId = variant.rows[0].product_id
+    const countResult = await client.query(
+      'SELECT COUNT(*)::integer AS count FROM product_variants WHERE product_id = $1',
+      [productId],
+    )
+    if (countResult.rows[0].count <= 1) {
+      await client.query('ROLLBACK')
+      transactionStarted = false
+      return res.status(409).json({ error: 'Ürünün son gramaj seçeneği silinemez' })
+    }
+    await client.query('DELETE FROM product_variants WHERE id = $1', [variantId])
+    await client.query('COMMIT')
+    transactionStarted = false
+    res.json({ deleted: true, id: variantId })
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query('ROLLBACK')
+      } catch (rollbackError) {
+        console.error('Failed to roll back variant deletion:', rollbackError)
+      }
+    }
+    if (error.code === '23503') {
+      return res.status(409).json({ error: 'Bu gramaj geçmiş siparişlerde kullanıldığı için silinemez' })
+    }
+    console.error('Failed to delete product variant:', error)
+    res.status(500).json({ error: 'Ürün gramajı silinemedi' })
+  } finally {
+    if (client) client.release()
+  }
+})
+
 app.patch('/api/admin/variants/:id', requireAdmin, async (req, res) => {
   const variantId = Number(req.params.id)
-  const { price, stock } = req.body || {}
+  const { price, stock, weight_label: weightLabel } = req.body || {}
 
   if (!Number.isSafeInteger(variantId) || variantId <= 0) {
     return res.status(400).json({ error: 'Geçersiz varyant numarası' })
@@ -494,16 +856,22 @@ app.patch('/api/admin/variants/:id', requireAdmin, async (req, res) => {
   if (!Number.isSafeInteger(stock) || stock < 0 || stock > 2147483647) {
     return res.status(400).json({ error: 'Stok 0 ile 2.147.483.647 arasında tam sayı olmalıdır' })
   }
+  if (
+    weightLabel !== undefined &&
+    (typeof weightLabel !== 'string' || !weightLabel.trim() || weightLabel.trim().length > 50)
+  ) {
+    return res.status(400).json({ error: 'Gramaj adı 1 ile 50 karakter arasında olmalıdır' })
+  }
 
   try {
     const result = await pool.query(
       `
         UPDATE product_variants
-        SET price = $1, stock = $2
-        WHERE id = $3
+        SET price = $1, stock = $2, weight_label = COALESCE($3, weight_label)
+        WHERE id = $4
         RETURNING id, product_id, weight_label, price, stock
       `,
-      [price.toFixed(2), stock, variantId],
+      [price.toFixed(2), stock, weightLabel === undefined ? null : weightLabel.trim(), variantId],
     )
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Ürün varyantı bulunamadı' })

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 
 const links = [
   { href: '#urunler', label: 'Ürünler' },
@@ -9,15 +10,36 @@ const links = [
 
 function Navbar({ cartCount, onCartClick }) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
 
   function closeMenu() {
     setMenuOpen(false)
   }
 
+  function navigateToSection(event, href) {
+    event.preventDefault()
+    closeMenu()
+    const targetId = href.slice(1)
+
+    if (pathname !== '/') {
+      navigate('/', { state: { scrollTarget: targetId } })
+      return
+    }
+
+    document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth' })
+    window.history.replaceState(null, '', '/')
+  }
+
   return (
     <header className="site-header">
       <div className="nav-shell">
-        <a className="wordmark" href="#baslangic" aria-label="Seydi Yakacı Sucukları, ana sayfa">
+        <a
+          className="wordmark"
+          href="#baslangic"
+          aria-label="Seydi Yakacı Sucukları, ana sayfa"
+          onClick={(event) => navigateToSection(event, '#baslangic')}
+        >
           <img
             className="brand-logo h-10 w-auto origin-left object-contain mix-blend-multiply"
             src="/images/logo-full.webp"
@@ -36,7 +58,7 @@ function Navbar({ cartCount, onCartClick }) {
         </button>
         <nav className={`main-nav${menuOpen ? ' nav-open' : ''}`} aria-label="Ana menü">
           {links.map((link) => (
-            <a key={link.href} href={link.href} onClick={closeMenu}>
+            <a key={link.href} href={link.href} onClick={(event) => navigateToSection(event, link.href)}>
               {link.label}
             </a>
           ))}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import CartDrawer from './components/CartDrawer.jsx'
 import CheckoutModal from './components/CheckoutModal.jsx'
 import FaqSection from './components/FaqSection.jsx'
@@ -17,11 +17,25 @@ import AdminPage from './pages/AdminPage.jsx'
 import LegalPage from './pages/LegalPage.jsx'
 
 function Storefront() {
+  const location = useLocation()
   const [cartOpen, setCartOpen] = useState(false)
   const [checkoutOpen, setCheckoutOpen] = useState(false)
   const [notice, setNotice] = useState('')
   const noticeTimeout = useRef(null)
   const { addToCart, totalItems } = useCart()
+
+  useEffect(() => {
+    const targetId = location.state?.scrollTarget
+    if (typeof targetId !== 'string') {
+      return undefined
+    }
+
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth' })
+      window.history.replaceState(null, '', '/')
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [location.key, location.state])
 
   useEffect(() => {
     const root = document.getElementById('root')

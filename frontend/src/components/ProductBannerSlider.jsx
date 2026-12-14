@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { productImageUrl } from '../config/api.js'
 import { getProducts } from '../services/api.js'
 import { formatCurrency } from '../utils/formatCurrency.js'
 import mockProducts from '../data/mockProducts.js'
@@ -147,7 +148,7 @@ function ProductBannerSlider({ onAddToCart }) {
                 >
                   {!imageFailed && product.image_url ? (
                     <img
-                      src={product.image_url}
+                      src={productImageUrl(product.image_url)}
                       alt={product.name}
                       className="w-full h-full object-cover object-center"
                       loading={productIndex === 0 ? 'eager' : 'lazy'}

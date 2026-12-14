@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { productImageUrl } from '../config/api.js'
 import { useCart } from '../context/useCart.js'
 import { formatCurrency } from '../utils/formatCurrency.js'
 import companyInfo from '../config/companyInfo.js'
@@ -96,7 +97,7 @@ function CartDrawer({ open, onClose, onCheckout }) {
                 <article className="cart-item" key={item.variantId}>
                   <div className="cart-item-image">
                     {item.imageUrl ? (
-                      <img src={item.imageUrl} alt="" loading="lazy" />
+                      <img src={productImageUrl(item.imageUrl)} alt="" loading="lazy" />
                     ) : (
                       <span aria-hidden="true">SY</span>
                     )}

@@ -1559,3 +1559,350 @@
     animation: none;
   }
 }
+
+.admin-products-heading-actions,
+.admin-product-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-products-heading-actions {
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.admin-products-heading-actions .admin-variant-save {
+  margin: 0;
+  padding: 0 15px;
+}
+
+.admin-product-heading {
+  justify-content: flex-start;
+}
+
+.admin-product-thumbnail {
+  width: 58px;
+  height: 58px;
+  flex: 0 0 58px;
+  border: 1px solid #e8dfd3;
+  background: #f2ece3;
+  object-fit: cover;
+}
+
+.admin-product-thumbnail-empty {
+  display: grid;
+  place-items: center;
+  color: #8a6a3c;
+  font-family: var(--serif);
+}
+
+.admin-product-heading > div:nth-child(2) {
+  min-width: 0;
+  flex: 1;
+}
+
+.admin-product-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.admin-secondary-button,
+.admin-delete-button {
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid #dfd4c6;
+  background: #fffdfa;
+  color: #57463d;
+  cursor: pointer;
+  font-size: 9px;
+  font-weight: 650;
+}
+
+.admin-secondary-button:hover {
+  border-color: #b8863b;
+}
+
+.admin-delete-button {
+  border-color: #ead2ce;
+  color: #8b2922;
+}
+
+.admin-delete-button:hover {
+  border-color: #a63d34;
+  background: #fff7f5;
+}
+
+.admin-product-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  padding: 18px 19px;
+  border-bottom: 1px solid var(--line);
+  background: #fcfaf6;
+}
+
+.admin-new-product-form {
+  margin-bottom: 14px;
+  border: 1px solid var(--line);
+}
+
+.admin-product-form-heading,
+.admin-description-field,
+.admin-image-upload,
+.admin-form-actions,
+.admin-new-variants {
+  grid-column: 1 / -1;
+}
+
+.admin-product-form-heading,
+.admin-variant-list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.admin-product-form-heading h3 {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.admin-product-field {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  color: #74695e;
+  font-size: 9px;
+  font-weight: 650;
+}
+
+.admin-product-field input,
+.admin-product-field select,
+.admin-product-field textarea,
+.admin-variant-input input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 1px solid #ded5c9;
+  border-radius: 0;
+  background: #fff;
+  color: #302921;
+  font: inherit;
+}
+
+.admin-product-field textarea {
+  min-height: 74px;
+  resize: vertical;
+}
+
+.admin-image-upload {
+  display: flex;
+  min-height: 110px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px;
+  border: 1px dashed #c9b99f;
+  background: #fffdfa;
+  color: #76695a;
+  cursor: pointer;
+  text-align: center;
+}
+
+.admin-image-upload img {
+  width: 112px;
+  height: 78px;
+  object-fit: cover;
+}
+
+.admin-image-upload input {
+  max-width: 260px;
+  min-height: auto;
+  padding: 0;
+  border: 0;
+  font-size: 9px;
+}
+
+.admin-image-upload small {
+  color: #8e8275;
+  font-size: 8px;
+  font-weight: 400;
+}
+
+.admin-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+}
+
+.admin-form-actions .admin-variant-save {
+  margin: 0;
+  padding: 0 15px;
+}
+
+.admin-form-error {
+  flex: 1;
+  margin: 0;
+  color: #a52e26;
+  font-size: 10px;
+}
+
+.admin-variant-list-heading {
+  margin-bottom: 10px;
+  color: #574b40;
+  font-size: 10px;
+}
+
+.admin-variant-list-heading .admin-secondary-button {
+  min-height: 30px;
+}
+
+.admin-new-variant-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 0.7fr) auto;
+  align-items: end;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid #eee8df;
+}
+
+.admin-variant-row {
+  grid-template-columns: minmax(130px, 1fr) minmax(120px, 0.8fr) minmax(100px, 0.6fr) 85px 65px;
+}
+
+.admin-variant-label {
+  min-width: 0;
+}
+
+.admin-variant-label .admin-variant-input input {
+  min-height: 35px;
+}
+
+.admin-add-variant-toggle {
+  width: calc(100% - 38px);
+  min-height: 37px;
+  margin: 0 19px 14px;
+  border: 1px dashed #c9b99f;
+  background: #fcfaf6;
+  color: #6b1414;
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.admin-add-variant-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 0.7fr) auto auto;
+  align-items: end;
+  gap: 10px;
+  padding: 13px 19px 16px;
+  border-top: 1px solid #eee8df;
+  background: #fcfaf6;
+}
+
+.admin-add-variant-form .admin-variant-save {
+  margin: 0;
+  padding: 0 12px;
+}
+
+@media (max-width: 760px) {
+  .admin-products-heading-actions {
+    align-items: flex-end;
+  }
+
+  .admin-product-heading {
+    flex-wrap: wrap;
+  }
+
+  .admin-product-actions {
+    width: 100%;
+    justify-content: flex-start;
+    padding-left: 68px;
+  }
+
+  .admin-variant-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 0.65fr);
+  }
+
+  .admin-variant-row .admin-variant-save,
+  .admin-variant-row .admin-delete-button {
+    grid-column: auto;
+    width: auto;
+    justify-self: stretch;
+    margin: 0;
+  }
+
+  .admin-variant-row .admin-delete-button {
+    min-height: 35px;
+  }
+
+  .admin-add-variant-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .admin-products-heading-actions {
+    width: 100%;
+    align-items: flex-start;
+  }
+
+  .admin-products-heading-actions .admin-products-note {
+    max-width: none;
+    margin: 0;
+    text-align: left;
+  }
+
+  .admin-product-form {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px;
+  }
+
+  .admin-product-form-heading,
+  .admin-description-field,
+  .admin-image-upload,
+  .admin-form-actions,
+  .admin-new-variants {
+    grid-column: auto;
+  }
+
+  .admin-product-actions {
+    padding-left: 0;
+  }
+
+  .admin-new-variant-row,
+  .admin-add-variant-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-new-variant-row > .admin-delete-button,
+  .admin-add-variant-form > button {
+    width: 100%;
+  }
+
+  .admin-add-variant-toggle {
+    width: calc(100% - 26px);
+    margin-inline: 13px;
+  }
+
+  .admin-add-variant-form {
+    padding-inline: 13px;
+  }
+
+  .admin-variant-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-variant-row .admin-variant-label,
+  .admin-variant-row .admin-variant-save,
+  .admin-variant-row .admin-delete-button {
+    grid-column: 1 / -1;
+  }
+}

@@ -119,32 +119,46 @@ function readDemoProducts() {
       throw new Error('Ürün verisi beklenen formatta değil.')
     }
 
-    const savedVariants = new Map(
-      products.flatMap((product) => product.variants.map((variant) => [variant.id, variant])),
-    )
-    return mockProducts.map((product) => ({
-      ...product,
-      variants: product.variants.map((variant) => {
-        const savedVariant = savedVariants.get(variant.id)
-        if (!savedVariant) {
-          return { ...variant }
-        }
+    const savedById = new Map(products.map((product) => [product.id, product]))
+    const baseIds = new Set(mockProducts.map((product) => product.id))
+    const mergeVariants = (baseVariants, savedVariants) => {
+      const savedById = new Map(savedVariants.map((variant) => [variant.id, variant]))
+      const baseIds = new Set(baseVariants.map((variant) => variant.id))
+      const merged = baseVariants.map((variant) => {
+        const savedVariant = savedById.get(variant.id)
+        if (!savedVariant) return { ...variant }
         if (
           typeof savedVariant.price !== 'number' ||
           !Number.isFinite(savedVariant.price) ||
           savedVariant.price < 0 ||
           !Number.isSafeInteger(savedVariant.stock) ||
-          savedVariant.stock < 0
+          savedVariant.stock < 0 ||
+          (savedVariant.weight_label !== undefined &&
+            (typeof savedVariant.weight_label !== 'string' || !savedVariant.weight_label.trim()))
         ) {
-          throw new Error('Varyant fiyatı veya stok bilgisi geçersiz.')
+          throw new Error('Varyant fiyatı, gramajı veya stok bilgisi geçersiz.')
         }
-        return {
-          ...variant,
-          price: savedVariant.price,
-          stock: savedVariant.stock,
-        }
+        return { ...variant, ...savedVariant }
+      })
+      const addedVariants = savedVariants.filter((variant) => !baseIds.has(variant.id))
+      return [...merged, ...addedVariants.map((variant) => ({ ...variant }))]
+    }
+
+    return [
+      ...mockProducts.flatMap((product) => {
+        const savedProduct = savedById.get(product.id)
+        if (savedProduct?.is_active === false) return []
+        return [{
+          ...product,
+          ...(savedProduct || {}),
+          variants: mergeVariants(product.variants, savedProduct?.variants || []),
+        }]
       }),
-    }))
+      ...products.filter((product) => !baseIds.has(product.id) && product.is_active !== false).map((product) => ({
+        ...product,
+        variants: product.variants.map((variant) => ({ ...variant })),
+      })),
+    ]
   } catch (error) {
     console.error('Demo ürünleri okunamadı:', error)
     throw new Error('Tarayıcıdaki demo ürün verisi okunamadı.')
@@ -336,7 +350,19 @@ export async function getProducts({ signal } = {}) {
 }
 
 export async function getAdminProducts({ signal } = {}) {
-  return getProducts({ signal })
+  try {
+    const products = await requestJson('/api/admin/products', { signal, adminAuth: true })
+    if (!Array.isArray(products)) {
+      throw new Error('Ürün servisi beklenen formatta yanıt vermedi.')
+    }
+    return products
+  } catch (error) {
+    if (error.name === 'AbortError') throw error
+    if (isNetworkError(error) && isDemoAdminSession()) {
+      return readDemoProducts()
+    }
+    throw error
+  }
 }
 
 export async function createOrder(orderInput) {
@@ -457,8 +483,163 @@ export async function updateOrderShipping(orderId, shippingDetails) {
   }
 }
 
+export async function uploadProductImage(file) {
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp']
+  if (!file || !allowedTypes.includes(file.type) || file.size > 10 * 1024 * 1024) {
+    throw new Error('JPG, PNG veya WEBP biçiminde, en fazla 10 MB boyutunda görsel seçiniz.')
+  }
+
+  const formData = new FormData()
+  formData.append('image', file)
+  try {
+    return await requestJson('/api/admin/upload', {
+      method: 'POST',
+      body: formData,
+      adminAuth: true,
+    })
+  } catch (error) {
+    if (!isNetworkError(error) || !isDemoAdminSession()) {
+      throw error
+    }
+
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve({ image_url: reader.result })
+      reader.onerror = () => reject(new Error('Seçilen görsel okunamadı.'))
+      reader.readAsDataURL(file)
+    })
+  }
+}
+
+export async function createAdminProduct(productInput) {
+  try {
+    return await requestJson('/api/admin/products', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(productInput),
+      adminAuth: true,
+    })
+  } catch (error) {
+    if (!isNetworkError(error) || !isDemoAdminSession()) throw error
+
+    const products = readDemoProducts()
+    const productId = Math.max(
+      0,
+      ...mockProducts.map((product) => product.id),
+      ...products.map((product) => product.id),
+    ) + 1
+    let variantId = Math.max(
+      0,
+      ...mockProducts.flatMap((product) => product.variants.map((variant) => variant.id)),
+      ...products.flatMap((product) => product.variants.map((variant) => variant.id)),
+    ) + 1
+    const product = {
+      ...productInput,
+      id: productId,
+      is_active: true,
+      variants: productInput.variants.map((variant) => ({
+        ...variant,
+        id: variantId++,
+        product_id: productId,
+      })),
+    }
+    products.push(product)
+    writeDemoProducts(products)
+    return product
+  }
+}
+
+export async function updateAdminProduct(productId, productInput) {
+  try {
+    return await requestJson(`/api/admin/products/${productId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(productInput),
+      adminAuth: true,
+    })
+  } catch (error) {
+    if (!isNetworkError(error) || !isDemoAdminSession()) throw error
+
+    const products = readDemoProducts()
+    const index = products.findIndex((product) => product.id === Number(productId))
+    if (index === -1) throw new Error('Demo ürünlerinde ürün bulunamadı.')
+    products[index] = { ...products[index], ...productInput }
+    writeDemoProducts(products)
+    return products[index]
+  }
+}
+
+export async function deleteAdminProduct(productId) {
+  try {
+    return await requestJson(`/api/admin/products/${productId}`, {
+      method: 'DELETE',
+      adminAuth: true,
+    })
+  } catch (error) {
+    if (!isNetworkError(error) || !isDemoAdminSession()) throw error
+
+    const products = readDemoProducts()
+    const product = products.find((entry) => entry.id === Number(productId))
+    if (!product) throw new Error('Demo ürünlerinde ürün bulunamadı.')
+    const baseProduct = mockProducts.some((entry) => entry.id === product.id)
+    const nextProducts = baseProduct
+      ? products.map((entry) => entry.id === product.id ? { ...entry, is_active: false } : entry)
+      : products.filter((entry) => entry.id !== Number(productId))
+    writeDemoProducts(nextProducts)
+    return { deleted: true, archived: false }
+  }
+}
+
+export async function createProductVariant(productId, variantInput) {
+  try {
+    return await requestJson(`/api/admin/products/${productId}/variants`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(variantInput),
+      adminAuth: true,
+    })
+  } catch (error) {
+    if (!isNetworkError(error) || !isDemoAdminSession()) throw error
+
+    const products = readDemoProducts()
+    const product = products.find((entry) => entry.id === Number(productId))
+    if (!product) throw new Error('Demo ürünlerinde ürün bulunamadı.')
+    const variantId = Math.max(
+      0,
+      ...products.flatMap((entry) => entry.variants.map((variant) => variant.id)),
+    ) + 1
+    const variant = { ...variantInput, id: variantId, product_id: product.id }
+    product.variants.push(variant)
+    writeDemoProducts(products)
+    return variant
+  }
+}
+
+export async function deleteProductVariant(variantId) {
+  try {
+    return await requestJson(`/api/admin/variants/${variantId}`, {
+      method: 'DELETE',
+      adminAuth: true,
+    })
+  } catch (error) {
+    if (!isNetworkError(error) || !isDemoAdminSession()) throw error
+
+    const products = readDemoProducts()
+    const product = products.find((entry) =>
+      entry.variants.some((variant) => variant.id === Number(variantId)),
+    )
+    if (!product) throw new Error('Demo ürünlerinde eşleşen varyant bulunamadı.')
+    if (product.variants.length <= 1) {
+      throw new Error('Ürünün son gramaj seçeneği silinemez.')
+    }
+    product.variants = product.variants.filter((variant) => variant.id !== Number(variantId))
+    writeDemoProducts(products)
+    return { deleted: true, id: Number(variantId) }
+  }
+}
+
 export async function updateProductVariant(variantId, values) {
-  const { price, stock } = values
+  const { price, stock, weight_label: weightLabel } = values
   if (
     typeof price !== 'number' ||
     !Number.isFinite(price) ||
@@ -470,12 +651,22 @@ export async function updateProductVariant(variantId, values) {
   if (!Number.isSafeInteger(stock) || stock < 0) {
     throw new Error('Stok sıfır veya daha yüksek bir tam sayı olmalıdır.')
   }
+  if (
+    weightLabel !== undefined &&
+    (typeof weightLabel !== 'string' || !weightLabel.trim() || weightLabel.trim().length > 50)
+  ) {
+    throw new Error('Gramaj adı 1 ile 50 karakter arasında olmalıdır.')
+  }
 
   try {
     return await requestJson(`/api/admin/variants/${variantId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ price, stock }),
+      body: JSON.stringify({
+        price,
+        stock,
+        ...(weightLabel === undefined ? {} : { weight_label: weightLabel.trim() }),
+      }),
       adminAuth: true,
     })
   } catch (error) {
@@ -492,7 +683,12 @@ export async function updateProductVariant(variantId, values) {
       throw new Error('Demo ürünlerinde eşleşen varyant bulunamadı.')
     }
 
-    const updatedVariant = { ...variant, price, stock }
+    const updatedVariant = {
+      ...variant,
+      price,
+      stock,
+      ...(weightLabel === undefined ? {} : { weight_label: weightLabel.trim() }),
+    }
     product.variants = product.variants.map((entry) =>
       entry.id === updatedVariant.id ? updatedVariant : entry,
     )

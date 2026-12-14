@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import AdminLogin from '../components/AdminLogin.jsx'
 import {
@@ -7,6 +7,7 @@ import {
   getOrders,
   hasValidAdminSession,
   updateOrderStatus,
+  updateOrderShipping,
   updateProductVariant,
 } from '../services/api.js'
 import { formatCurrency } from '../utils/formatCurrency.js'
@@ -14,6 +15,7 @@ import './admin.css'
 
 const ORDER_STATUSES = ['Hazırlanıyor', 'Kargolandı', 'Teslim Edildi', 'İptal']
 const STATUS_FILTERS = ['Tümü', ...ORDER_STATUSES]
+const CARGO_COMPANIES = ['Yurtiçi Kargo', 'Aras Kargo', 'MNG Kargo', 'Sürat Kargo', 'PTT Kargo']
 
 function formatOrderDate(value) {
   const date = new Date(value)
@@ -80,7 +82,72 @@ function CustomerDetails({ order }) {
   )
 }
 
-function OrderCard({ order, updating, onStatusChange }) {
+function ShippingForm({ order, onSave, previewUrl }) {
+  const [cargoCompany, setCargoCompany] = useState(order.cargo_company || CARGO_COMPANIES[0])
+  const [trackingNumber, setTrackingNumber] = useState(order.tracking_number || '')
+  const [saving, setSaving] = useState(false)
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    setSaving(true)
+    try {
+      const result = await onSave(order, {
+        cargo_company: cargoCompany,
+        tracking_number: trackingNumber,
+      })
+      if (!result) {
+        return
+      }
+      setCargoCompany(result.cargo_company || cargoCompany)
+      setTrackingNumber(result.tracking_number || trackingNumber)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form className="admin-shipping-form" onSubmit={handleSubmit}>
+      <div className="admin-shipping-title">
+        <strong>Kargo bilgisi</strong>
+        {order.cargo_company && order.tracking_number && (
+          <span>{order.cargo_company} · {order.tracking_number}</span>
+        )}
+      </div>
+      <label>
+        <span>Kargo firması</span>
+        <select
+          value={cargoCompany}
+          onChange={(event) => setCargoCompany(event.target.value)}
+          aria-label={`${order.order_number} kargo firması`}
+        >
+          {CARGO_COMPANIES.map((company) => <option key={company}>{company}</option>)}
+        </select>
+      </label>
+      <label>
+        <span>Takip numarası</span>
+        <input
+          type="text"
+          value={trackingNumber}
+          onChange={(event) => setTrackingNumber(event.target.value)}
+          maxLength={100}
+          required
+          placeholder="Kargo takip numarası"
+          aria-label={`${order.order_number} kargo takip numarası`}
+        />
+      </label>
+      <button type="submit" disabled={saving || !trackingNumber.trim()}>
+        {saving ? 'Kaydediliyor…' : 'Kargoyu Kaydet & Mail Gönder'}
+      </button>
+      {previewUrl && (
+        <a className="admin-shipping-preview" href={previewUrl} target="_blank" rel="noreferrer">
+          Test Mailini Önizle
+        </a>
+      )}
+    </form>
+  )
+}
+
+function OrderCard({ order, updating, onStatusChange, onShippingSave, shippingPreviewUrl }) {
   return (
     <article className="admin-order-card">
       <div className="admin-mobile-card-top">
@@ -98,6 +165,14 @@ function OrderCard({ order, updating, onStatusChange }) {
       <div className="admin-card-section">
         <span className="admin-field-label">SİPARİŞ İÇERİĞİ</span>
         <OrderItems items={order.items} />
+      </div>
+      <div className="admin-card-section">
+        <ShippingForm
+          key={`${order.id}-${order.cargo_company || ''}-${order.tracking_number || ''}`}
+          order={order}
+          onSave={onShippingSave}
+          previewUrl={shippingPreviewUrl}
+        />
       </div>
       <div className="admin-mobile-card-total">
         <span>Kargo: {formatCurrency(order.shipping_fee || 0)}</span>
@@ -253,6 +328,7 @@ function AdminPage() {
   const [filter, setFilter] = useState('Tümü')
   const [search, setSearch] = useState('')
   const [updatingOrderId, setUpdatingOrderId] = useState(null)
+  const [shippingPreviews, setShippingPreviews] = useState({})
   const [notice, setNotice] = useState(null)
   const noticeTimeout = useRef(null)
 
@@ -364,7 +440,6 @@ function AdminPage() {
       if (result.status !== status) {
         throw new Error('Sipariş durumu beklenen şekilde güncellenemedi.')
       }
-
       setOrders((currentOrders) =>
         currentOrders.map((currentOrder) =>
           currentOrder.id === order.id ? { ...currentOrder, status: result.status } : currentOrder,
@@ -380,6 +455,48 @@ function AdminPage() {
       )
     } finally {
       setUpdatingOrderId(null)
+    }
+  }
+
+  async function saveOrderShipping(order, shippingDetails) {
+    try {
+      const result = await updateOrderShipping(order.id, shippingDetails)
+      setOrders((currentOrders) => currentOrders.map((currentOrder) => (
+        currentOrder.id === order.id
+          ? {
+              ...currentOrder,
+              cargo_company: result.cargo_company,
+              tracking_number: result.tracking_number,
+              status: result.status,
+            }
+          : currentOrder
+      )))
+      setShippingPreviews((currentPreviews) => {
+        if (!result.emailPreviewUrl) {
+          const nextPreviews = { ...currentPreviews }
+          delete nextPreviews[order.id]
+          return nextPreviews
+        }
+        return { ...currentPreviews, [order.id]: result.emailPreviewUrl }
+      })
+      if (result.demo) {
+        showNotice('Kargo bilgisi demo modunda kaydedildi; e-posta gönderilmedi.')
+      } else if (result.emailTestMode) {
+        showNotice('Test e-postası hazırlandı; müşteriye gönderilmedi.')
+      } else if (result.emailSent) {
+        showNotice('Kargo kaydedildi ve müşteriye mail gönderildi')
+      } else {
+        showNotice(result.emailError || 'Kargo kaydedildi ancak e-posta gönderilemedi.', 'error')
+      }
+      return result
+    } catch (requestError) {
+      showNotice(
+        requestError instanceof TypeError
+          ? 'Sunucuya bağlanılamadı. Kargo bilgisi kaydedilemedi.'
+          : requestError.message,
+        'error',
+      )
+      return null
     }
   }
 
@@ -605,25 +722,37 @@ function AdminPage() {
                   </thead>
                   <tbody>
                     {filteredOrders.map((order) => (
-                      <tr key={order.id}>
-                        <td>
-                          <strong className="admin-order-number">#{order.order_number}</strong>
-                          <time className="admin-order-date">{formatOrderDate(order.created_at)}</time>
-                        </td>
-                        <td><CustomerDetails order={order} /></td>
-                        <td><OrderItems items={order.items} /></td>
-                        <td>
-                          <strong className="admin-order-total">{formatCurrency(order.total_amount)}</strong>
-                          <small className="admin-order-shipping">Kargo: {formatCurrency(order.shipping_fee || 0)}</small>
-                        </td>
-                        <td>
-                          <StatusSelect
-                            order={order}
-                            updating={updatingOrderId === order.id}
-                            onStatusChange={changeOrderStatus}
-                          />
-                        </td>
-                      </tr>
+                      <Fragment key={`${order.id}-${order.cargo_company || ''}-${order.tracking_number || ''}`}>
+                        <tr>
+                          <td>
+                            <strong className="admin-order-number">#{order.order_number}</strong>
+                            <time className="admin-order-date">{formatOrderDate(order.created_at)}</time>
+                          </td>
+                          <td><CustomerDetails order={order} /></td>
+                          <td><OrderItems items={order.items} /></td>
+                          <td>
+                            <strong className="admin-order-total">{formatCurrency(order.total_amount)}</strong>
+                            <small className="admin-order-shipping">Kargo: {formatCurrency(order.shipping_fee || 0)}</small>
+                          </td>
+                          <td>
+                            <StatusSelect
+                              order={order}
+                              updating={updatingOrderId === order.id}
+                              onStatusChange={changeOrderStatus}
+                            />
+                          </td>
+                        </tr>
+                        <tr className="admin-cargo-row">
+                          <td colSpan={5}>
+                            <ShippingForm
+                              key={`${order.id}-${order.cargo_company || ''}-${order.tracking_number || ''}`}
+                              order={order}
+                              onSave={saveOrderShipping}
+                              previewUrl={shippingPreviews[order.id]}
+                            />
+                          </td>
+                        </tr>
+                      </Fragment>
                     ))}
                   </tbody>
                 </table>
@@ -635,6 +764,8 @@ function AdminPage() {
                     order={order}
                     updating={updatingOrderId === order.id}
                     onStatusChange={changeOrderStatus}
+                    onShippingSave={saveOrderShipping}
+                    shippingPreviewUrl={shippingPreviews[order.id]}
                   />
                 ))}
               </div>

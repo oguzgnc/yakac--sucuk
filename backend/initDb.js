@@ -32,6 +32,8 @@ const schema = [
       customer_address TEXT NOT NULL,
       order_note TEXT,
       shipping_fee NUMERIC(10, 2) DEFAULT 0,
+      cargo_company VARCHAR(100),
+      tracking_number VARCHAR(100),
       total_amount NUMERIC(10, 2) NOT NULL,
       status VARCHAR(50) DEFAULT 'Hazırlanıyor',
       created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
@@ -39,6 +41,8 @@ const schema = [
   `,
   'ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_email VARCHAR(255)',
   'ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_fee NUMERIC(10, 2) DEFAULT 0',
+  'ALTER TABLE orders ADD COLUMN IF NOT EXISTS cargo_company VARCHAR(100)',
+  'ALTER TABLE orders ADD COLUMN IF NOT EXISTS tracking_number VARCHAR(100)',
   `
     CREATE TABLE IF NOT EXISTS order_items (
       id SERIAL PRIMARY KEY,

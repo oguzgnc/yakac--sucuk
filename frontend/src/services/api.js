@@ -377,6 +377,56 @@ export async function updateOrderStatus(orderId, status) {
   }
 }
 
+export async function updateOrderShipping(orderId, shippingDetails) {
+  const cargoCompany = shippingDetails.cargo_company
+  const trackingNumber = typeof shippingDetails.tracking_number === 'string'
+    ? shippingDetails.tracking_number.trim()
+    : ''
+  const supportedCarriers = ['Yurtiçi Kargo', 'Aras Kargo', 'MNG Kargo', 'Sürat Kargo', 'PTT Kargo']
+
+  if (!supportedCarriers.includes(cargoCompany)) {
+    throw new Error('Geçerli bir kargo firması seçiniz.')
+  }
+  if (!trackingNumber || trackingNumber.length > 100) {
+    throw new Error('1–100 karakter arasında geçerli bir takip numarası giriniz.')
+  }
+
+  try {
+    return await requestJson(`/api/orders/${orderId}/shipping`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        cargo_company: cargoCompany,
+        tracking_number: trackingNumber,
+      }),
+      adminAuth: true,
+    })
+  } catch (error) {
+    if (!isNetworkError(error) || !isDemoAdminSession()) {
+      throw error
+    }
+
+    const orders = readDemoOrders()
+    const orderIndex = orders.findIndex((order) => order.id === Number(orderId))
+    if (orderIndex === -1) {
+      throw new Error('Yerel demo siparişi bulunamadı.')
+    }
+
+    orders[orderIndex] = {
+      ...orders[orderIndex],
+      cargo_company: cargoCompany,
+      tracking_number: trackingNumber,
+      status: 'Kargolandı',
+    }
+    writeDemoOrders(orders)
+    return {
+      ...orders[orderIndex],
+      emailSent: false,
+      demo: true,
+    }
+  }
+}
+
 export async function updateProductVariant(variantId, values) {
   const { price, stock } = values
   if (

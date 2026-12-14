@@ -433,6 +433,106 @@
   background: #fcf8f1;
 }
 
+.admin-table .admin-cargo-row:hover {
+  background: #fffdfa;
+}
+
+.admin-table .admin-cargo-row td {
+  max-width: none;
+  padding: 10px 14px 14px;
+  border-top: 0;
+}
+
+.admin-shipping-form {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(145px, 0.8fr) minmax(170px, 1fr) auto;
+  align-items: end;
+  gap: 9px;
+  padding: 12px 14px;
+  border: 1px solid #e8dfd3;
+  background: #faf7f1;
+}
+
+.admin-shipping-title {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+  align-self: center;
+}
+
+.admin-shipping-title strong {
+  color: var(--primary);
+  font-family: var(--serif);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.admin-shipping-title > span {
+  color: #766b5f;
+  font-size: 8px;
+  overflow-wrap: anywhere;
+}
+
+.admin-shipping-form label {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+
+.admin-shipping-form label > span {
+  color: #766b5f;
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.admin-shipping-form select,
+.admin-shipping-form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 1px solid #dcd1c2;
+  border-radius: 0;
+  color: var(--ink);
+  background: #fffdfa;
+  font: inherit;
+  font-size: 9px;
+}
+
+.admin-shipping-form select:focus,
+.admin-shipping-form input:focus {
+  border-color: var(--accent);
+  outline: 2px solid rgba(184, 134, 59, 0.16);
+}
+
+.admin-shipping-form > button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--primary);
+  color: #fffaf2;
+  background: var(--primary);
+  cursor: pointer;
+  font-size: 8px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.admin-shipping-form > button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.admin-shipping-preview {
+  grid-column: 2 / -1;
+  justify-self: end;
+  color: var(--primary);
+  font-size: 9px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .admin-order-number {
   display: block;
   color: var(--primary);
@@ -1173,6 +1273,27 @@
   .admin-card-section .admin-order-items li small {
     font-size: 9px;
     white-space: nowrap;
+  }
+
+  .admin-shipping-form {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 9px;
+    padding: 12px;
+  }
+
+  .admin-shipping-title,
+  .admin-shipping-form > button,
+  .admin-shipping-preview {
+    grid-column: 1 / -1;
+  }
+
+  .admin-shipping-form > button {
+    width: 100%;
+    white-space: normal;
+  }
+
+  .admin-shipping-preview {
+    justify-self: center;
   }
 
   .admin-mobile-card-total {

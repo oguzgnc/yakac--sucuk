@@ -5,6 +5,10 @@ const express = require('express')
 const jwt = require('jsonwebtoken')
 const pool = require('./db')
 const requireAdmin = require('./middleware/authMiddleware')
+const {
+  sendOrderConfirmationEmail,
+  sendShippingNotificationEmail,
+} = require('./services/emailService')
 
 const app = express()
 const port = Number(process.env.PORT) || 5000
@@ -296,6 +300,25 @@ app.post('/api/orders', async (req, res) => {
 
     await client.query('COMMIT')
     transactionStarted = false
+    const order = {
+      ...orderResult.rows[0],
+      customer_name: customerName.trim(),
+      customer_phone: customerPhone.trim(),
+      customer_address: customerAddress.trim(),
+      items: variantIds.map((variantId, index) => {
+        const variant = variantsById.get(variantId)
+        return {
+          product_name: variant.product_name,
+          weight_label: variant.weight_label,
+          unit_price: variant.unit_price,
+          quantity: quantities[index],
+        }
+      }),
+    }
+
+    void sendOrderConfirmationEmail(order).catch((emailError) => {
+      console.error(`Order confirmation email failed for ${order.order_number}:`, emailError)
+    })
     res.status(201).json(orderResult.rows[0])
   } catch (error) {
     if (transactionStarted) {
@@ -326,6 +349,8 @@ app.get('/api/orders', requireAdmin, async (req, res) => {
         o.customer_address,
         o.order_note,
         o.shipping_fee,
+        o.cargo_company,
+        o.tracking_number,
         o.total_amount,
         o.status,
         o.created_at,
@@ -379,6 +404,74 @@ app.patch('/api/orders/:id/status', requireAdmin, async (req, res) => {
   } catch (error) {
     console.error('Failed to update order status:', error)
     res.status(500).json({ error: 'Sipariş durumu güncellenemedi' })
+  }
+})
+
+app.patch('/api/orders/:id/shipping', requireAdmin, async (req, res) => {
+  const orderId = Number(req.params.id)
+  const { cargo_company: cargoCompany, tracking_number: trackingNumber } = req.body || {}
+  const supportedCarriers = ['Yurtiçi Kargo', 'Aras Kargo', 'MNG Kargo', 'Sürat Kargo', 'PTT Kargo']
+
+  if (!Number.isSafeInteger(orderId) || orderId <= 0) {
+    return res.status(400).json({ error: 'Geçersiz sipariş numarası' })
+  }
+  if (typeof cargoCompany !== 'string' || !supportedCarriers.includes(cargoCompany)) {
+    return res.status(400).json({ error: 'Geçerli bir kargo firması seçiniz' })
+  }
+  if (
+    typeof trackingNumber !== 'string' ||
+    !trackingNumber.trim() ||
+    trackingNumber.trim().length > 100
+  ) {
+    return res.status(400).json({ error: 'Geçerli bir kargo takip numarası giriniz' })
+  }
+
+  try {
+    const result = await pool.query(
+      `
+        UPDATE orders
+        SET cargo_company = $1, tracking_number = $2, status = 'Kargolandı'
+        WHERE id = $3
+        RETURNING
+          id, order_number, customer_name, customer_email, customer_address,
+          cargo_company, tracking_number, status, shipping_fee, total_amount, created_at
+      `,
+      [cargoCompany, trackingNumber.trim(), orderId],
+    )
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Sipariş bulunamadı' })
+    }
+
+    const order = result.rows[0]
+
+    let emailSent = false
+    let emailPreviewUrl = null
+    let emailTestMode = false
+    let emailError = null
+    if (!order.customer_email) {
+      emailError = 'Müşteri e-posta adresi kayıtlı değil.'
+    } else {
+      try {
+        const emailResult = await sendShippingNotificationEmail(order)
+        emailSent = true
+        emailPreviewUrl = emailResult.previewUrl || null
+        emailTestMode = Boolean(emailResult.testMode)
+      } catch (sendError) {
+        console.error(`Shipping notification email failed for ${order.order_number}:`, sendError)
+        emailError = 'E-posta gönderilemedi; kargo bilgileri kaydedildi.'
+      }
+    }
+
+    res.json({
+      ...order,
+      emailSent,
+      emailTestMode,
+      ...(emailPreviewUrl ? { emailPreviewUrl } : {}),
+      ...(emailError ? { emailError } : {}),
+    })
+  } catch (error) {
+    console.error('Failed to update order shipping details:', error)
+    res.status(500).json({ error: 'Kargo bilgileri kaydedilemedi' })
   }
 })
 

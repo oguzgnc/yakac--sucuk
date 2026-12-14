@@ -66,28 +66,33 @@ async function initializeDatabase() {
       await client.query(statement)
     }
 
-    const countResult = await client.query('SELECT COUNT(*)::int AS count FROM products')
-    if (countResult.rows[0].count === 0) {
-      for (const product of seedProducts) {
-        const productResult = await client.query(
-          `
-            INSERT INTO products (name, description, category, image_url)
-            VALUES ($1, $2, $3, $4)
-            RETURNING id
-          `,
-          [product.name, product.description, product.category, product.imageUrl],
-        )
-        const productId = productResult.rows[0].id
+    for (const product of seedProducts) {
+      const existingProduct = await client.query(
+        'SELECT id FROM products WHERE name = $1 ORDER BY id LIMIT 1',
+        [product.name],
+      )
+      if (existingProduct.rows.length > 0) {
+        continue
+      }
 
-        for (const variant of product.variants) {
-          await client.query(
-            `
-              INSERT INTO product_variants (product_id, weight_label, price)
-              VALUES ($1, $2, $3)
-            `,
-            [productId, variant.weightLabel, variant.price],
-          )
-        }
+      const productResult = await client.query(
+        `
+          INSERT INTO products (name, description, category, image_url)
+          VALUES ($1, $2, $3, $4)
+          RETURNING id
+        `,
+        [product.name, product.description, product.category, product.imageUrl],
+      )
+      const productId = productResult.rows[0].id
+
+      for (const variant of product.variants) {
+        await client.query(
+          `
+            INSERT INTO product_variants (product_id, weight_label, price)
+            VALUES ($1, $2, $3)
+          `,
+          [productId, variant.weightLabel, variant.price],
+        )
       }
     }
 

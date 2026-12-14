@@ -76,4 +76,64 @@ module.exports = [
       { weightLabel: '2kg', price: 1590 },
     ],
   },
+  {
+    name: 'Geleneksel Osmanlı Sucuğu (Rağbet Sucuk)',
+    description: 'Geleneksel Osmanlı tarifiyle özel baharatlarla harmanlanmış, doğal fermente el yapımı sucuk.',
+    category: 'Sucuk',
+    imageUrl: '/images/dana-sucuk.webp',
+    variants: [
+      { weightLabel: '450g', price: 560 },
+      { weightLabel: '900g', price: 1090 },
+    ],
+  },
+  {
+    name: 'Dilimli Piliç Sucuk',
+    description: 'Kahvaltı ve tostlar için pratik, ince dilimlenmiş özel baharatlı piliç sucuk.',
+    category: 'Sucuk',
+    imageUrl: '/images/pilic-sucuk.webp',
+    variants: [
+      { weightLabel: '450g', price: 280 },
+      { weightLabel: '900g', price: 540 },
+    ],
+  },
+  {
+    name: 'Acılı Yakacı Sucuk',
+    description: 'Kütahya usulü dana etinin acı baharatlarla buluştuğu, bol aromalı kangal sucuk.',
+    category: 'Sucuk',
+    imageUrl: '/images/dana-sucuk.webp',
+    variants: [
+      { weightLabel: '450g', price: 550 },
+      { weightLabel: '900g', price: 1070 },
+    ],
+  },
+  {
+    name: 'Özel Yapım Yakacı Baton Sucuk',
+    description: 'Dilimlemeye uygun baton formda hazırlanan, yoğun et dokulu özel üretim dana sucuk.',
+    category: 'Sucuk',
+    imageUrl: '/images/dana-sucuk.webp',
+    variants: [
+      { weightLabel: '500g', price: 600 },
+      { weightLabel: '1000g', price: 1160 },
+    ],
+  },
+  {
+    name: 'Özel Vakumlu Yakacı Sucuk',
+    description: 'Tazeliğini ve aromasını uzun süre koruması için özel vakumlu ambalajda sunulan geleneksel Yakacı sucuğu.',
+    category: 'Sucuk',
+    imageUrl: '/images/dana-sucuk.webp',
+    variants: [
+      { weightLabel: '450g', price: 550 },
+      { weightLabel: '900g', price: 1070 },
+    ],
+  },
+  {
+    name: 'Kütahya Yöresel Lezzet - Dana/Kuzu Karışık Rağbet Köfte',
+    description: 'Kütahya yöresine özel dana ve kuzu eti karışımıyla günlük hazırlanan, soğuk zincirle sevk edilen kasap köfte.',
+    category: 'Et & Köfte',
+    imageUrl: '/images/kasap-kofte.webp',
+    variants: [
+      { weightLabel: '500g', price: 440 },
+      { weightLabel: '1000g', price: 850 },
+    ],
+  },
 ]

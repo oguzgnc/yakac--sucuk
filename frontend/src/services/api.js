@@ -109,12 +109,42 @@ function readDemoProducts() {
     const products = JSON.parse(storedProducts)
     if (
       !Array.isArray(products) ||
-      products.length !== mockProducts.length ||
-      products.some((product) => !Array.isArray(product.variants))
+      products.some((product) =>
+        !product ||
+        !Number.isSafeInteger(product.id) ||
+        !Array.isArray(product.variants) ||
+        product.variants.some((variant) => !variant || !Number.isSafeInteger(variant.id)),
+      )
     ) {
       throw new Error('Ürün verisi beklenen formatta değil.')
     }
-    return products
+
+    const savedVariants = new Map(
+      products.flatMap((product) => product.variants.map((variant) => [variant.id, variant])),
+    )
+    return mockProducts.map((product) => ({
+      ...product,
+      variants: product.variants.map((variant) => {
+        const savedVariant = savedVariants.get(variant.id)
+        if (!savedVariant) {
+          return { ...variant }
+        }
+        if (
+          typeof savedVariant.price !== 'number' ||
+          !Number.isFinite(savedVariant.price) ||
+          savedVariant.price < 0 ||
+          !Number.isSafeInteger(savedVariant.stock) ||
+          savedVariant.stock < 0
+        ) {
+          throw new Error('Varyant fiyatı veya stok bilgisi geçersiz.')
+        }
+        return {
+          ...variant,
+          price: savedVariant.price,
+          stock: savedVariant.stock,
+        }
+      }),
+    }))
   } catch (error) {
     console.error('Demo ürünleri okunamadı:', error)
     throw new Error('Tarayıcıdaki demo ürün verisi okunamadı.')

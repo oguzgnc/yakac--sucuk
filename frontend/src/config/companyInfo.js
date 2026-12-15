@@ -9,7 +9,7 @@ const companyInfo = {
   website: 'https://yakacietveeturunleri.com',
   phone: '0538 230 14 57',
   phoneLink: '+905382301457',
-  email: 'info@yakacietveeturunleri.com',
+  email: 'yakacisucuklari@gmail.com',
   shippingCompany: '[Kargo firması bilgisi güncellenecek]',
   shippingFee: 120,
   freeShippingThreshold: 1500,

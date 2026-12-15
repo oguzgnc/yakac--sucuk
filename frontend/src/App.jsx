@@ -10,7 +10,6 @@ import Navbar from './components/Navbar.jsx'
 import ProductBannerSlider from './components/ProductBannerSlider.jsx'
 import ProductSection from './components/ProductSection.jsx'
 import StorySection from './components/StorySection.jsx'
-import WhatsAppButton from './components/WhatsAppButton.jsx'
 import { CartProvider } from './context/CartContext.jsx'
 import { useCart } from './context/useCart.js'
 import AdminPage from './pages/AdminPage.jsx'
@@ -120,7 +119,7 @@ function Storefront() {
         <FaqSection />
       </main>
       <Footer />
-      <WhatsAppButton />
+      {/* <WhatsAppButton /> */}
       <div className={`toast${notice ? ' toast-visible' : ''}`} role="status" aria-live="polite">
         {notice}
       </div>

@@ -1,4 +1,4 @@
-const WHATSAPP_PHONE = '905XXXXXXXXX'
+const WHATSAPP_PHONE = '905382301457'
 const WHATSAPP_MESSAGE = 'Merhaba, Yakacı Sucukları hakkında bilgi almak istiyorum.'
 export const WHATSAPP_URL = `https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(WHATSAPP_MESSAGE)}`
 

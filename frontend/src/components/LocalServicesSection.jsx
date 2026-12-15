@@ -1,4 +1,4 @@
-import { WHATSAPP_URL } from './WhatsAppButton.jsx'
+import companyInfo from '../config/companyInfo.js'
 
 const services = [
   {
@@ -29,8 +29,8 @@ function LocalServicesSection() {
           <p className="eyebrow"><span className="eyebrow-line" />KÜTAHYA’DA YEREL HİZMET</p>
           <h2>Kütahya İçi Özel Kasap &amp; Adaklık Hizmetleri</h2>
           <p>İhtiyacınızı ustamızla paylaşın; size uygun hazırlık ve teslimat seçeneklerini birlikte belirleyelim.</p>
-          <a className="button local-services-cta" href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer">
-            Kütahya İçi Bilgi &amp; Sipariş Al
+          <a className="button local-services-cta" href={`tel:${companyInfo.phoneLink}`}>
+            Telefonla Bilgi &amp; Sipariş Al
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg>
           </a>
         </div>

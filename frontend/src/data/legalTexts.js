@@ -10,7 +10,7 @@ const sellerDetails = [
   `Satıcı ve veri sorumlusu: ${companyInfo.legalTitle}, ${companyInfo.brandName} markasıyla faaliyet gösterir.`,
   `Vergi dairesi: ${companyInfo.taxOffice} · Vergi numarası: ${companyInfo.taxNumber} · MERSİS numarası: ${companyInfo.mersis}.`,
   `Gıda işletmesi kayıt numarası: ${companyInfo.foodRegistrationNo}.`,
-  `Adres: ${companyInfo.address} · Telefon/WhatsApp: ${companyInfo.phone} · E-posta: ${companyInfo.email}.`,
+  `Adres: ${companyInfo.address} · Telefon: ${companyInfo.phone} · E-posta: ${companyInfo.email}.`,
 ].join(' ')
 
 const shippingPriceDetails = `Sipariş anında ürünler toplamı ${formatTRY(companyInfo.freeShippingThreshold)} altında ise kargo bedeli ${formatTRY(companyInfo.shippingFee)}; bu tutara eşit veya üzerindeyse kargo ücretsizdir. Ürün fiyatı, kargo bedeli ve vergiler dâhil ödenecek genel toplam sipariş onayından önce ayrı ayrı gösterilir.`
@@ -59,14 +59,14 @@ const legalTexts = [
       {
         heading: '5. Siparişin iptali ve cayma hakkı',
         paragraphs: [
-          `Sipariş kargoya teslim edilmeden önce Alıcı, ${companyInfo.phone} telefon/WhatsApp hattı veya ${companyInfo.email} e-posta adresi üzerinden ücretsiz iptal talebinde bulunabilir. Tahsilat yapılmışsa ücret, mevzuata uygun şekilde ve mümkün olduğunda ödemenin yapıldığı kanala iade edilir.`,
+          `Sipariş kargoya teslim edilmeden önce Alıcı, ${companyInfo.phone} telefon numarasından veya ${companyInfo.email} e-posta adresi üzerinden ücretsiz iptal talebinde bulunabilir. Tahsilat yapılmışsa ücret, mevzuata uygun şekilde ve mümkün olduğunda ödemenin yapıldığı kanala iade edilir.`,
           'Mesafeli Sözleşmeler Yönetmeliği’nin 15’inci maddesinin birinci fıkrasının (ç) bendi uyarınca çabuk bozulabilen veya son kullanma tarihi geçebilecek mallarda cayma hakkı istisnası uygulanır. Et, sucuk, pastırma ve köfte ürünleri, ürünün niteliğine ve somut olaya göre bu istisna kapsamında olabilir. Bu istisna ayıplı mal, yanlış/eksik ürün veya Satıcının sözleşmeye aykırı ifasından doğan emredici tüketici haklarını ortadan kaldırmaz.',
         ],
       },
       {
         heading: '6. Hasarlı, eksik veya ayıplı ürün',
         paragraphs: [
-          `Kargo kaynaklı hasar, bozulma, eksik ürün veya siparişten farklı ürün teslimi durumunda Alıcı, mümkünse teslimat anında taşıyıcıya tutanak tutturarak veya aynı gün ürün ve ambalaj fotoğraflarıyla ${companyInfo.phone} telefon/WhatsApp hattından ya da ${companyInfo.email} adresinden Satıcıya bildirim yapmalıdır. Tutanak veya fotoğraf, incelemeyi kolaylaştırır; tüketicinin mevzuattan doğan haklarını kullanması için kanunen zorunlu tek başvuru yolu olarak yorumlanamaz.`,
+          `Kargo kaynaklı hasar, bozulma, eksik ürün veya siparişten farklı ürün teslimi durumunda Alıcı, mümkünse teslimat anında taşıyıcıya tutanak tutturarak veya aynı gün ürün ve ambalaj fotoğraflarıyla ${companyInfo.phone} telefon numarasından ya da ${companyInfo.email} adresinden Satıcıya bildirim yapmalıdır. Tutanak veya fotoğraf, incelemeyi kolaylaştırır; tüketicinin mevzuattan doğan haklarını kullanması için kanunen zorunlu tek başvuru yolu olarak yorumlanamaz.`,
           'Durum doğrulandığında Satıcı, tüketicinin yasal hakları saklı kalmak üzere, ücretsiz yeniden gönderim veya uygun olduğu hâllerde bedel iadesi dâhil çözüm sunar. Cayma hakkı istisnası, ayıplı mal ve sözleşmeye aykırı ifaya ilişkin hakları sınırlamaz.',
         ],
       },
@@ -121,7 +121,7 @@ const legalTexts = [
         heading: '5. Teslimat, taşıma ve şikâyet',
         paragraphs: [
           `Ürünler, sipariş formunda belirtilen adrese gönderilir. Gıda ürünleri vakumlu ambalaj, strafor/ısı yalıtımlı kutu ve buz aküsüyle soğuk zincir gözetilerek sevk edilir. Cuma günleri kargo çıkışı yapılmaz. Teslimat, mevzuattaki istisnalar saklı kalmak kaydıyla siparişten itibaren en geç 30 gün içinde yapılır.`,
-          `Hasarlı veya yırtılmış paketi teslim alırken kargo görevlisine tutanak tutturarak; hasar, bozulma, eksik ya da yanlış ürün durumunu mümkünse aynı gün fotoğraflarla ${companyInfo.phone} telefon/WhatsApp hattına veya ${companyInfo.email} adresine bildirin. Tüketici hakları saklıdır.`,
+          `Hasarlı veya yırtılmış paketi teslim alırken kargo görevlisine tutanak tutturarak; hasar, bozulma, eksik ya da yanlış ürün durumunu mümkünse aynı gün fotoğraflarla ${companyInfo.phone} telefon numarasından veya ${companyInfo.email} adresine bildirin. Tüketici hakları saklıdır.`,
         ],
       },
       {
@@ -134,7 +134,7 @@ const legalTexts = [
         heading: '7. İletişim ve uyuşmazlık çözümü',
         paragraphs: [
           transactionalCommunication,
-          `${consumerDisputeText} Satıcıya sipariş ve teslimat talepleri için ${companyInfo.phone} telefon/WhatsApp hattı ve ${companyInfo.email} e-posta adresi üzerinden ulaşılabilir.`,
+          `${consumerDisputeText} Satıcıya sipariş ve teslimat talepleri için ${companyInfo.phone} telefon numarasından ve ${companyInfo.email} e-posta adresinden ulaşılabilir.`,
         ],
       },
     ],
@@ -153,7 +153,7 @@ const legalTexts = [
       {
         heading: '2. Kargoya verilmeden önce ücretsiz iptal',
         paragraphs: [
-          `Sipariş kargo firmasına teslim edilmeden önce Alıcı, sipariş numarasıyla birlikte ${companyInfo.phone} telefon/WhatsApp hattından veya ${companyInfo.email} e-posta adresinden ücretsiz iptal talebinde bulunabilir. İptal edilen sipariş için tahsilat yapılmışsa ürün bedeli ve tahsil edilmiş kargo bedeli dâhil tutarın tamamı, yasal süre aşılmadan ve mümkün olduğunda ödemenin alındığı karta/ödeme kanalına iade edilir.`,
+          `Sipariş kargo firmasına teslim edilmeden önce Alıcı, sipariş numarasıyla birlikte ${companyInfo.phone} telefon numarasından veya ${companyInfo.email} e-posta adresinden ücretsiz iptal talebinde bulunabilir. İptal edilen sipariş için tahsilat yapılmışsa ürün bedeli ve tahsil edilmiş kargo bedeli dâhil tutarın tamamı, yasal süre aşılmadan ve mümkün olduğunda ödemenin alındığı karta/ödeme kanalına iade edilir.`,
           'Sipariş kargoya teslim edildikten sonra iptal talebi, gıda ürünlerinin niteliği, soğuk zincir ve cayma hakkı istisnası çerçevesinde değerlendirilir. Ayıplı mal ve sözleşmeye aykırı ifadan doğan haklar saklıdır.',
         ],
       },
@@ -167,7 +167,7 @@ const legalTexts = [
       {
         heading: '4. Hasarlı, bozulmuş, yanlış veya eksik gönderi telafisi',
         paragraphs: [
-          `Paket teslim edilirken dış ambalajı kontrol edin. Hasar görülüyorsa kargo görevlisine tutanak tutturarak teslimat anında kayıt oluşturun. Tutanak tutulamamışsa ürün ve ambalaj fotoğraflarıyla durumu aynı gün ${companyInfo.phone} telefon/WhatsApp hattına veya ${companyInfo.email} adresine bildirin. Gıda güvenliği nedeniyle ürünü tüketmeyin; ambalajı ve ürünleri inceleme sonuçlanana kadar saklayın.`,
+          `Paket teslim edilirken dış ambalajı kontrol edin. Hasar görülüyorsa kargo görevlisine tutanak tutturarak teslimat anında kayıt oluşturun. Tutanak tutulamamışsa ürün ve ambalaj fotoğraflarıyla durumu aynı gün ${companyInfo.phone} telefon numarasından veya ${companyInfo.email} adresine bildirin. Gıda güvenliği nedeniyle ürünü tüketmeyin; ambalajı ve ürünleri inceleme sonuçlanana kadar saklayın.`,
           'Kargo kaynaklı hasar/bozulma veya yanlış/eksik gönderim doğrulandığında, Alıcının tercihine göre ek ücret alınmadan yeniden gönderim yapılır veya tahsil edilmiş ürün ve kargo bedeli, başvurunun doğrulanmasını izleyen en geç 14 gün içinde ödeme yapılan karta/ödeme kanalına iade edilir. Bu telafi taahhüdü, tüketicinin kanuni seçimlik haklarını daraltmaz.',
         ],
       },

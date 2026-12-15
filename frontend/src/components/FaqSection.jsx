@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import companyInfo from '../config/companyInfo.js'
 
 const questions = [
   {
@@ -15,7 +16,7 @@ const questions = [
   },
   {
     question: 'Siparişimi nasıl takip edebilirim?',
-    answer: 'Siparişiniz tamamlandığında sipariş numaranız paylaşılır; kargo firmasına teslim edildiğinde kargo takip bilgisi tarafınıza iletilir. Sipariş veya takip desteği için WhatsApp hattımıza yazabilirsiniz.',
+    answer: `Siparişiniz tamamlandığında sipariş numaranız paylaşılır; kargo firmasına teslim edildiğinde kargo takip bilgisi tarafınıza iletilir. Sipariş veya takip desteği için ${companyInfo.phone} numarasından ya da ${companyInfo.email} adresinden bize ulaşabilirsiniz.`,
   },
   {
     question: 'İade ve değişim koşulları nelerdir?',

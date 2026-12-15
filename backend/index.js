@@ -3,7 +3,9 @@ require('dotenv').config()
 const cors = require('cors')
 const crypto = require('crypto')
 const express = require('express')
+const { rateLimit } = require('express-rate-limit')
 const fs = require('fs')
+const helmet = require('helmet')
 const jwt = require('jsonwebtoken')
 const path = require('path')
 const multer = require('multer')
@@ -16,6 +18,34 @@ const {
 
 const app = express()
 const port = Number(process.env.PORT) || 5000
+app.set('trust proxy', 1)
+
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean)
+
+const apiRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Çok fazla istek gönderildi. Lütfen daha sonra tekrar deneyin.' },
+})
+const loginRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 7,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Çok fazla giriş denemesi yaptınız. Lütfen 15 dakika sonra tekrar deneyin.' },
+})
+const orderRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 6,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Kısa sürede çok fazla sipariş isteği gönderildi. Lütfen biraz bekleyin.' },
+})
 const orderStatuses = ['Hazırlanıyor', 'Kargolandı', 'Teslim Edildi', 'İptal']
 const shippingFeeCents = 12000
 const freeShippingThresholdCents = 150000
@@ -105,7 +135,18 @@ function validateVariantInput(variant) {
   return null
 }
 
-app.use(cors())
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+}))
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true)
+    }
+    return callback(null, false)
+  },
+}))
+app.use('/api', apiRateLimit)
 app.use(express.json())
 app.use('/uploads', express.static(uploadsDirectory, { fallthrough: false, index: false }))
 
@@ -113,7 +154,7 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' })
 })
 
-app.post('/api/admin/login', (req, res) => {
+app.post('/api/admin/login', loginRateLimit, (req, res) => {
   const { password } = req.body || {}
   const adminPassword = process.env.ADMIN_PASSWORD
   const jwtSecret = process.env.JWT_SECRET
@@ -228,7 +269,7 @@ app.get('/api/products/:id', async (req, res) => {
   }
 })
 
-app.post('/api/orders', async (req, res) => {
+app.post('/api/orders', orderRateLimit, async (req, res) => {
   const {
     customer_name: customerName,
     customer_phone: customerPhone,

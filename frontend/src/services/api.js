@@ -1,5 +1,4 @@
 import { apiUrl } from '../config/api.js'
-import companyInfo from '../config/companyInfo.js'
 import mockProducts from '../data/mockProducts.js'
 
 const DEMO_ORDERS_KEY = 'yakaci_demo_orders'
@@ -222,115 +221,6 @@ function writeDemoOrders(orders) {
   }
 }
 
-function createDemoOrder(orderInput) {
-  if (
-    typeof orderInput.customer_name !== 'string' ||
-    !orderInput.customer_name.trim() ||
-    typeof orderInput.customer_phone !== 'string' ||
-    !orderInput.customer_phone.trim() ||
-    typeof orderInput.customer_email !== 'string' ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(orderInput.customer_email.trim()) ||
-    typeof orderInput.customer_address !== 'string' ||
-    !orderInput.customer_address.trim()
-  ) {
-    throw new Error('Sipariş için ad, telefon ve teslimat adresi gereklidir.')
-  }
-  if (!Array.isArray(orderInput.items) || orderInput.items.length === 0) {
-    throw new Error('Sipariş oluşturmak için en az bir ürün gereklidir.')
-  }
-
-  const orders = readDemoOrders()
-  const quantitiesByVariant = new Map()
-
-  for (const item of orderInput.items) {
-    if (
-      !item ||
-      !Number.isSafeInteger(item.variant_id) ||
-      item.variant_id <= 0 ||
-      !Number.isSafeInteger(item.quantity) ||
-      item.quantity <= 0
-    ) {
-      throw new Error('Sipariş içeriğinde geçersiz ürün bilgisi var.')
-    }
-    const quantity = (quantitiesByVariant.get(item.variant_id) || 0) + item.quantity
-    if (!Number.isSafeInteger(quantity)) {
-      throw new Error('Sipariş miktarı geçersiz.')
-    }
-    quantitiesByVariant.set(item.variant_id, quantity)
-  }
-
-  const variantsById = new Map(
-    readDemoProducts().flatMap((product) =>
-      product.variants.map((variant) => [
-        variant.id,
-        { ...variant, product_id: product.id, product_name: product.name },
-      ]),
-    ),
-  )
-
-  let nextItemId = orders.reduce(
-    (maxId, order) => Math.max(maxId, ...(order.items || []).map((item) => Number(item.id) || 0)),
-    0,
-  )
-  const orderItems = [...quantitiesByVariant].map(([variantId, quantity]) => {
-    const variant = variantsById.get(variantId)
-    if (!variant) {
-      throw new Error('Demo siparişinde eşleşen bir ürün bulunamadı.')
-    }
-
-    nextItemId += 1
-    return {
-      id: nextItemId,
-      product_id: variant.product_id,
-      variant_id: variant.id,
-      product_name: variant.product_name,
-      weight_label: variant.weight_label,
-      unit_price: variant.price,
-      quantity,
-    }
-  })
-
-  const nextId = orders.reduce((maxId, order) => Math.max(maxId, Number(order.id) || 0), 0) + 1
-  const nextOrderNumber = orders.reduce((maxNumber, order) => {
-    const match = /^YKC-(\d+)$/.exec(order.order_number || '')
-    return match ? Math.max(maxNumber, Number(match[1])) : maxNumber
-  }, 1000) + 1
-  const totalCents = orderItems.reduce(
-    (total, item) => total + Math.round(item.unit_price * 100) * item.quantity,
-    0,
-  )
-  const shippingFeeCents = totalCents >= Math.round(companyInfo.freeShippingThreshold * 100)
-    ? 0
-    : Math.round(companyInfo.shippingFee * 100)
-  const grandTotalCents = totalCents + shippingFeeCents
-  const order = {
-    id: nextId,
-    order_number: `YKC-${nextOrderNumber}`,
-    customer_name: orderInput.customer_name,
-    customer_phone: orderInput.customer_phone,
-    customer_email: orderInput.customer_email.trim(),
-    customer_address: orderInput.customer_address,
-    order_note: orderInput.order_note || null,
-    shipping_fee: shippingFeeCents / 100,
-    total_amount: grandTotalCents / 100,
-    status: 'Hazırlanıyor',
-    created_at: new Date().toISOString(),
-    items: orderItems,
-  }
-
-  writeDemoOrders([order, ...orders])
-
-  return {
-    id: order.id,
-    order_number: order.order_number,
-    customer_email: order.customer_email,
-    shipping_fee: order.shipping_fee,
-    total_amount: order.total_amount,
-    status: order.status,
-    created_at: order.created_at,
-  }
-}
-
 export async function getProducts({ signal } = {}) {
   try {
     const products = await requestJson('/api/products', { signal })
@@ -366,18 +256,11 @@ export async function getAdminProducts({ signal } = {}) {
 }
 
 export async function createOrder(orderInput) {
-  try {
-    return await requestJson('/api/orders', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(orderInput),
-    })
-  } catch (error) {
-    if (!isNetworkError(error)) {
-      throw error
-    }
-    return createDemoOrder(orderInput)
-  }
+  return requestJson('/api/orders', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(orderInput),
+  })
 }
 
 export async function getOrders({ signal } = {}) {

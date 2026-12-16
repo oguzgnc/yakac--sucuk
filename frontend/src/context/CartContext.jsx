@@ -48,6 +48,17 @@ export function CartProvider({ children }) {
     window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items))
   }, [items])
 
+  useEffect(() => {
+    function syncStoredCart(event) {
+      if (event.key === CART_STORAGE_KEY || event.key === null) {
+        setItems(readStoredCart())
+      }
+    }
+
+    window.addEventListener('storage', syncStoredCart)
+    return () => window.removeEventListener('storage', syncStoredCart)
+  }, [])
+
   const addToCart = useCallback((product, variant) => {
     const variantId = Number(variant.id)
     const stock = Number(variant.stock)

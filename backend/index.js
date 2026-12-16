@@ -7,6 +7,7 @@ const { rateLimit } = require('express-rate-limit')
 const fs = require('fs')
 const helmet = require('helmet')
 const jwt = require('jsonwebtoken')
+const net = require('net')
 const path = require('path')
 const multer = require('multer')
 const pool = require('./db')
@@ -30,6 +31,7 @@ const apiRateLimit = rateLimit({
   limit: 120,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) => req.path === '/paytr/callback',
   message: { error: 'Çok fazla istek gönderildi. Lütfen daha sonra tekrar deneyin.' },
 })
 const loginRateLimit = rateLimit({
@@ -49,6 +51,8 @@ const orderRateLimit = rateLimit({
 const orderStatuses = ['Hazırlanıyor', 'Kargolandı', 'Teslim Edildi', 'İptal']
 const shippingFeeCents = 12000
 const freeShippingThresholdCents = 150000
+const paytrTokenUrl = 'https://www.paytr.com/odeme/api/get-token'
+const localPaytrFallbackIp = '85.34.78.112'
 const uploadsDirectory = path.join(__dirname, 'uploads')
 const imageTypes = {
   'image/jpeg': { extension: 'jpg', signature: (buffer) => buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff },
@@ -135,6 +139,108 @@ function validateVariantInput(variant) {
   return null
 }
 
+function getPaytrClientIp(req) {
+  const forwardedIp = req.headers['x-forwarded-for']?.split(',')[0]?.trim()
+  let candidate = req.ip || forwardedIp || req.socket.remoteAddress || ''
+  if (candidate.startsWith('::ffff:')) {
+    candidate = candidate.slice(7)
+  }
+
+  if (net.isIPv4(candidate) && !candidate.startsWith('127.')) {
+    return candidate
+  }
+  if (process.env.NODE_ENV !== 'production' && (candidate === '::1' || candidate.startsWith('127.'))) {
+    return localPaytrFallbackIp
+  }
+  throw new Error('PayTR için geçerli bir müşteri IPv4 adresi belirlenemedi')
+}
+
+function getPaytrConfiguration() {
+  const { PAYTR_MERCHANT_ID, PAYTR_MERCHANT_KEY, PAYTR_MERCHANT_SALT, PAYTR_TEST_MODE, FRONTEND_URL } = process.env
+  if (!PAYTR_MERCHANT_ID || !PAYTR_MERCHANT_KEY || !PAYTR_MERCHANT_SALT) {
+    return { error: 'PayTR ödeme ayarları sunucuda yapılandırılmamış.' }
+  }
+  if (PAYTR_TEST_MODE !== '0' && PAYTR_TEST_MODE !== '1') {
+    return { error: 'PAYTR_TEST_MODE değeri 0 veya 1 olmalıdır.' }
+  }
+  if (!FRONTEND_URL) {
+    return { error: 'FRONTEND_URL sunucu ayarlarında tanımlanmamış.' }
+  }
+
+  let frontendUrl
+  try {
+    frontendUrl = new URL(FRONTEND_URL)
+  } catch {
+    return { error: 'FRONTEND_URL geçerli bir adres olmalıdır.' }
+  }
+  if (!['http:', 'https:'].includes(frontendUrl.protocol)) {
+    return { error: 'FRONTEND_URL HTTP veya HTTPS adresi olmalıdır.' }
+  }
+  if (process.env.NODE_ENV === 'production' && frontendUrl.protocol !== 'https:') {
+    return { error: 'Üretimde FRONTEND_URL HTTPS olmalıdır.' }
+  }
+
+  return {
+    merchantId: PAYTR_MERCHANT_ID,
+    merchantKey: PAYTR_MERCHANT_KEY,
+    merchantSalt: PAYTR_MERCHANT_SALT,
+    testMode: PAYTR_TEST_MODE,
+    frontendUrl: frontendUrl.origin,
+  }
+}
+
+function createPaytrTokenHash({ merchantId, userIp, merchantOid, email, paymentAmount, userBasket, testMode }, merchantKey, merchantSalt) {
+  const hashString = [
+    merchantId,
+    userIp,
+    merchantOid,
+    email,
+    paymentAmount,
+    userBasket,
+    '0',
+    '0',
+    'TL',
+    testMode,
+    merchantSalt,
+  ].join('')
+
+  return crypto.createHmac('sha256', merchantKey).update(hashString).digest('base64')
+}
+
+function safeHashEquals(receivedHash, expectedHash) {
+  if (typeof receivedHash !== 'string') {
+    return false
+  }
+  const received = Buffer.from(receivedHash)
+  const expected = Buffer.from(expectedHash)
+  return received.length === expected.length && crypto.timingSafeEqual(received, expected)
+}
+
+async function requestPaytrToken(fields) {
+  const response = await fetch(paytrTokenUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(fields),
+    signal: AbortSignal.timeout(35000),
+  })
+
+  let result
+  try {
+    result = await response.json()
+  } catch {
+    throw new Error('PayTR geçerli bir yanıt vermedi.')
+  }
+  if (!response.ok || result.status !== 'success' || typeof result.token !== 'string' || !result.token) {
+    console.error('PayTR token request was rejected:', result.reason || result.reason_msg || response.status)
+    throw new Error('PayTR ödeme oturumu oluşturulamadı. Lütfen bilgilerinizi kontrol edip tekrar deneyin.')
+  }
+  return result.token
+}
+
+function normalizePaytrStatus(status) {
+  return typeof status === 'string' ? status.trim().toLowerCase() : ''
+}
+
 app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
 }))
@@ -147,6 +253,7 @@ app.use(cors({
   },
 }))
 app.use('/api', apiRateLimit)
+app.use(express.urlencoded({ extended: true }))
 app.use(express.json())
 app.use('/uploads', express.static(uploadsDirectory, { fallthrough: false, index: false }))
 
@@ -270,6 +377,19 @@ app.get('/api/products/:id', async (req, res) => {
 })
 
 app.post('/api/orders', orderRateLimit, async (req, res) => {
+  const paytrConfig = getPaytrConfiguration()
+  if (paytrConfig.error) {
+    return res.status(503).json({ error: paytrConfig.error })
+  }
+
+  let userIp
+  try {
+    userIp = getPaytrClientIp(req)
+  } catch (error) {
+    console.error('Unable to determine PayTR client IP:', error.message)
+    return res.status(503).json({ error: 'Ödeme başlatılamadı. Lütfen daha sonra tekrar deneyin.' })
+  }
+
   const {
     customer_name: customerName,
     customer_phone: customerPhone,
@@ -323,6 +443,7 @@ app.post('/api/orders', orderRateLimit, async (req, res) => {
 
   const variantIds = [...quantitiesByVariant.keys()]
   const quantities = [...quantitiesByVariant.values()]
+  const merchantOid = `YKC${Date.now()}${crypto.randomBytes(8).toString('hex')}`
   let client
   let transactionStarted = false
 
@@ -381,9 +502,11 @@ app.post('/api/orders', orderRateLimit, async (req, res) => {
           customer_address,
           order_note,
           shipping_fee,
-          total_amount
+          total_amount,
+          status,
+          paytr_merchant_oid
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'Ödeme Bekleniyor', $10)
         RETURNING id, order_number, customer_email, shipping_fee, total_amount, status, created_at
       `,
       [
@@ -396,6 +519,7 @@ app.post('/api/orders', orderRateLimit, async (req, res) => {
         typeof orderNote === 'string' && orderNote.trim() ? orderNote.trim() : null,
         shippingFee,
         totalAmount,
+        merchantOid,
       ],
     )
 
@@ -431,26 +555,68 @@ app.post('/api/orders', orderRateLimit, async (req, res) => {
 
     await client.query('COMMIT')
     transactionStarted = false
-    const order = {
-      ...orderResult.rows[0],
-      customer_name: customerName.trim(),
-      customer_phone: customerPhone.trim(),
-      customer_address: customerAddress.trim(),
-      items: variantIds.map((variantId, index) => {
-        const variant = variantsById.get(variantId)
-        return {
-          product_name: variant.product_name,
-          weight_label: variant.weight_label,
-          unit_price: variant.unit_price,
-          quantity: quantities[index],
-        }
-      }),
+    const savedOrder = orderResult.rows[0]
+    const paymentAmount = Math.round(Number(savedOrder.total_amount) * 100)
+    const basketItems = variantIds.map((variantId, index) => {
+      const variant = variantsById.get(variantId)
+      return [
+        `${variant.product_name} - ${variant.weight_label}`,
+        Number(variant.unit_price).toFixed(2),
+        quantities[index],
+      ]
+    })
+    if (Number(savedOrder.shipping_fee) > 0) {
+      basketItems.push(['Kargo ücreti', Number(savedOrder.shipping_fee).toFixed(2), 1])
+    }
+    const userBasket = Buffer.from(JSON.stringify(basketItems)).toString('base64')
+    const paytrTokenHash = createPaytrTokenHash({
+      merchantId: paytrConfig.merchantId,
+      userIp,
+      merchantOid,
+      email: customerEmail.trim(),
+      paymentAmount,
+      userBasket,
+      testMode: paytrConfig.testMode,
+    }, paytrConfig.merchantKey, paytrConfig.merchantSalt)
+
+    let paytrToken
+    try {
+      paytrToken = await requestPaytrToken({
+        merchant_id: paytrConfig.merchantId,
+        user_ip: userIp,
+        merchant_oid: merchantOid,
+        email: customerEmail.trim(),
+        payment_amount: String(paymentAmount),
+        paytr_token: paytrTokenHash,
+        user_basket: userBasket,
+        debug_on: '1',
+        no_installment: '0',
+        max_installment: '0',
+        user_name: customerName.trim(),
+        user_address: customerAddress.trim(),
+        user_phone: customerPhone.trim(),
+        merchant_ok_url: `${paytrConfig.frontendUrl}/odeme-basarili?order=${encodeURIComponent(savedOrder.order_number)}`,
+        merchant_fail_url: `${paytrConfig.frontendUrl}/odeme-basarisiz?order=${encodeURIComponent(savedOrder.order_number)}`,
+        timeout_limit: '30',
+        currency: 'TL',
+        test_mode: paytrConfig.testMode,
+        lang: 'tr',
+      })
+    } catch (paytrError) {
+      try {
+        await pool.query(
+          "UPDATE orders SET status = 'Ödeme Başarısız' WHERE id = $1 AND status = 'Ödeme Bekleniyor'",
+          [savedOrder.id],
+        )
+      } catch (statusError) {
+        console.error(`Failed to update order ${savedOrder.order_number} after PayTR token failure:`, statusError)
+      }
+      return res.status(502).json({
+        error: paytrError.message || 'PayTR ödeme oturumu oluşturulamadı.',
+      })
     }
 
-    void sendOrderConfirmationEmail(order).catch((emailError) => {
-      console.error(`Order confirmation email failed for ${order.order_number}:`, emailError)
-    })
-    res.status(201).json(orderResult.rows[0])
+    res.status(201).json({ ...savedOrder, paytr_token: paytrToken })
   } catch (error) {
     if (transactionStarted) {
       try {
@@ -466,6 +632,112 @@ app.post('/api/orders', orderRateLimit, async (req, res) => {
       client.release()
     }
   }
+})
+
+app.post('/api/paytr/callback', async (req, res) => {
+  const { merchant_oid: merchantOid, status, total_amount: totalAmount, hash } = req.body || {}
+  const merchantKey = process.env.PAYTR_MERCHANT_KEY
+  const merchantSalt = process.env.PAYTR_MERCHANT_SALT
+
+  if (!merchantKey || !merchantSalt) {
+    return res.status(503).type('text/plain').send('PAYTR notification unavailable')
+  }
+
+  const expectedHash = crypto
+    .createHmac('sha256', merchantKey)
+    .update(`${merchantOid || ''}${merchantSalt}${status || ''}${totalAmount || ''}`)
+    .digest('base64')
+  if (
+    typeof merchantOid !== 'string' ||
+    !/^[A-Za-z0-9]{1,64}$/.test(merchantOid) ||
+    !safeHashEquals(hash, expectedHash)
+  ) {
+    return res.status(400).type('text/plain').send('PAYTR notification failed: bad hash')
+  }
+
+  const normalizedStatus = normalizePaytrStatus(status)
+  if (!['success', 'failed'].includes(normalizedStatus) || !/^\d+$/.test(String(totalAmount || ''))) {
+    return res.status(400).type('text/plain').send('PAYTR notification failed: invalid data')
+  }
+
+  let client
+  let transactionStarted = false
+  let orderForEmail = null
+  try {
+    client = await pool.connect()
+    await client.query('BEGIN')
+    transactionStarted = true
+    const orderResult = await client.query(
+      'SELECT * FROM orders WHERE paytr_merchant_oid = $1 FOR UPDATE',
+      [merchantOid],
+    )
+    if (!orderResult.rows.length) {
+      await client.query('COMMIT')
+      transactionStarted = false
+      return res.status(200).type('text/plain').send('OK')
+    }
+
+    const order = orderResult.rows[0]
+    if (['Hazırlanıyor', 'Ödeme Başarısız'].includes(order.status)) {
+      await client.query('COMMIT')
+      transactionStarted = false
+      return res.status(200).type('text/plain').send('OK')
+    }
+    if (order.status !== 'Ödeme Bekleniyor') {
+      await client.query('COMMIT')
+      transactionStarted = false
+      return res.status(200).type('text/plain').send('OK')
+    }
+
+    const expectedAmount = Math.round(Number(order.total_amount) * 100)
+    if (!Number.isSafeInteger(expectedAmount) || Number(totalAmount) !== expectedAmount) {
+      await client.query('ROLLBACK')
+      transactionStarted = false
+      console.error(`PayTR callback amount mismatch for order ${order.order_number}`)
+      return res.status(400).type('text/plain').send('PAYTR notification failed: amount mismatch')
+    }
+
+    const nextStatus = normalizedStatus === 'success' ? 'Hazırlanıyor' : 'Ödeme Başarısız'
+    await client.query(
+      'UPDATE orders SET status = $1 WHERE id = $2',
+      [nextStatus, order.id],
+    )
+
+    if (normalizedStatus === 'success') {
+      const itemsResult = await client.query(
+        `SELECT product_name, weight_label, unit_price, quantity
+         FROM order_items
+         WHERE order_id = $1
+         ORDER BY id`,
+        [order.id],
+      )
+      orderForEmail = { ...order, status: nextStatus, items: itemsResult.rows }
+    }
+
+    await client.query('COMMIT')
+    transactionStarted = false
+  } catch (error) {
+    if (transactionStarted && client) {
+      try {
+        await client.query('ROLLBACK')
+      } catch (rollbackError) {
+        console.error('Failed to roll back PayTR callback:', rollbackError)
+      }
+    }
+    console.error('Failed to process PayTR callback:', error)
+    return res.status(500).type('text/plain').send('PAYTR notification failed')
+  } finally {
+    if (client) client.release()
+  }
+
+  if (orderForEmail) {
+    try {
+      await sendOrderConfirmationEmail(orderForEmail)
+    } catch (emailError) {
+      console.error(`Order confirmation email failed for ${orderForEmail.order_number}:`, emailError)
+    }
+  }
+  return res.status(200).type('text/plain').send('OK')
 })
 
 app.get('/api/orders', requireAdmin, async (req, res) => {

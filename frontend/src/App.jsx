@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import CartDrawer from './components/CartDrawer.jsx'
 import CheckoutModal from './components/CheckoutModal.jsx'
 import FaqSection from './components/FaqSection.jsx'
@@ -14,14 +14,17 @@ import { CartProvider } from './context/CartContext.jsx'
 import { useCart } from './context/useCart.js'
 import AdminPage from './pages/AdminPage.jsx'
 import LegalPage from './pages/LegalPage.jsx'
+import PaymentResultPage from './pages/PaymentResultPage.jsx'
 
 function Storefront() {
   const location = useLocation()
+  const navigate = useNavigate()
   const [cartOpen, setCartOpen] = useState(false)
   const [checkoutOpen, setCheckoutOpen] = useState(false)
   const [notice, setNotice] = useState('')
   const noticeTimeout = useRef(null)
   const { addToCart, totalItems } = useCart()
+  const checkoutFromRoute = location.state?.openCheckout === true
 
   useEffect(() => {
     const targetId = location.state?.scrollTarget
@@ -86,6 +89,12 @@ function Storefront() {
     },
     [addToCart, showNotice],
   )
+  const closeCheckout = useCallback(() => {
+    setCheckoutOpen(false)
+    if (checkoutFromRoute) {
+      navigate(location.pathname, { replace: true, state: null })
+    }
+  }, [checkoutFromRoute, location.pathname, navigate])
 
   return (
     <>
@@ -132,9 +141,8 @@ function Storefront() {
         }}
       />
       <CheckoutModal
-        open={checkoutOpen}
-        onClose={() => setCheckoutOpen(false)}
-        onContinueShopping={() => document.getElementById('urunler')?.scrollIntoView({ behavior: 'smooth' })}
+        open={checkoutOpen || checkoutFromRoute}
+        onClose={closeCheckout}
       />
     </>
   )
@@ -142,19 +150,16 @@ function Storefront() {
 
 function App() {
   return (
-    <Routes>
-      <Route
-        path="/"
-        element={(
-          <CartProvider>
-            <Storefront />
-          </CartProvider>
-        )}
-      />
-      <Route path="/admin" element={<AdminPage />} />
-      <Route path="/yasal/:slug" element={<LegalPage />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <CartProvider>
+      <Routes>
+        <Route path="/" element={<Storefront />} />
+        <Route path="/odeme-basarili" element={<PaymentResultPage success />} />
+        <Route path="/odeme-basarisiz" element={<PaymentResultPage success={false} />} />
+        <Route path="/admin" element={<AdminPage />} />
+        <Route path="/yasal/:slug" element={<LegalPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </CartProvider>
   )
 }
 

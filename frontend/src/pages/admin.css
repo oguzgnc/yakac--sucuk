@@ -713,6 +713,26 @@
   background: #f6e9e6;
 }
 
+.admin-payment-status {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.status-payment-pending {
+  color: #78520c;
+  background: #fbf1db;
+}
+
+.status-payment-failed {
+  color: #9b4138;
+  background: #f6e9e6;
+}
+
 .status-spinner {
   position: absolute;
   right: 25px;

@@ -36,6 +36,7 @@ const schema = [
       tracking_number VARCHAR(100),
       total_amount NUMERIC(10, 2) NOT NULL,
       status VARCHAR(50) DEFAULT 'Hazırlanıyor',
+      paytr_merchant_oid VARCHAR(64),
       created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
     )
   `,
@@ -43,6 +44,8 @@ const schema = [
   'ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_fee NUMERIC(10, 2) DEFAULT 0',
   'ALTER TABLE orders ADD COLUMN IF NOT EXISTS cargo_company VARCHAR(100)',
   'ALTER TABLE orders ADD COLUMN IF NOT EXISTS tracking_number VARCHAR(100)',
+  'ALTER TABLE orders ADD COLUMN IF NOT EXISTS paytr_merchant_oid VARCHAR(64)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS orders_paytr_merchant_oid_unique ON orders (paytr_merchant_oid) WHERE paytr_merchant_oid IS NOT NULL',
   `
     CREATE TABLE IF NOT EXISTS order_items (
       id SERIAL PRIMARY KEY,

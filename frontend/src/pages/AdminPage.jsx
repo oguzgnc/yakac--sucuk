@@ -21,7 +21,8 @@ import { formatCurrency } from '../utils/formatCurrency.js'
 import './admin.css'
 
 const ORDER_STATUSES = ['Hazırlanıyor', 'Kargolandı', 'Teslim Edildi', 'İptal']
-const STATUS_FILTERS = ['Tümü', ...ORDER_STATUSES]
+const PAYMENT_STATUSES = ['Ödeme Bekleniyor', 'Ödeme Başarısız']
+const STATUS_FILTERS = ['Tümü', ...PAYMENT_STATUSES, ...ORDER_STATUSES]
 const CARGO_COMPANIES = ['Yurtiçi Kargo', 'Aras Kargo', 'MNG Kargo', 'Sürat Kargo', 'PTT Kargo']
 
 function formatOrderDate(value) {
@@ -36,6 +37,8 @@ function formatOrderDate(value) {
 }
 
 function statusClass(status) {
+  if (status === 'Ödeme Bekleniyor') return 'payment-pending'
+  if (status === 'Ödeme Başarısız') return 'payment-failed'
   if (status === 'Kargolandı') return 'shipped'
   if (status === 'Teslim Edildi') return 'delivered'
   if (status === 'İptal') return 'cancelled'
@@ -43,6 +46,14 @@ function statusClass(status) {
 }
 
 function StatusSelect({ order, updating, onStatusChange }) {
+  if (PAYMENT_STATUSES.includes(order.status)) {
+    return (
+      <span className={`admin-payment-status status-${statusClass(order.status)}`}>
+        {order.status}
+      </span>
+    )
+  }
+
   return (
     <label className={`admin-status-wrap status-${statusClass(order.status)}`}>
       <span className="sr-only">{order.order_number} siparişinin durumu</span>
@@ -805,7 +816,11 @@ function AdminPage() {
 
   const preparingCount = orders.filter((order) => order.status === 'Hazırlanıyor').length
   const revenue = orders.reduce(
-    (total, order) => total + (order.status === 'İptal' ? 0 : Number(order.total_amount) || 0),
+    (total, order) => total + (
+      ['Hazırlanıyor', 'Kargolandı', 'Teslim Edildi'].includes(order.status)
+        ? Number(order.total_amount) || 0
+        : 0
+    ),
     0,
   )
 

@@ -19,7 +19,7 @@ const transactionalCommunication = 'Alıcıdan alınan telefon ve e-posta bilgil
 
 const consumerDisputeText = 'Uyuşmazlıklarda, T.C. Ticaret Bakanlığı tarafından her yıl ilan edilen parasal sınırlar dâhilinde Tüketici Hakem Heyetleri ve Tüketici Mahkemeleri görevli ve yetkilidir. Başvuru, görev ve yetkiye ilişkin kurallar başvuru tarihinde yürürlükte olan mevzuata göre belirlenir.'
 
-const paymentDisclosure = 'Bu uygulamanın mevcut sürümünde PayTR üzerinden kart tahsilatı checkout akışına henüz bağlanmamıştır; sipariş kaydı oluşturulması tek başına ödeme alındığı anlamına gelmez. PayTR ödeme seçeneği canlı olarak devreye alındığında ödeme, checkout ekranında açıklanacak PayTR ödeme akışı üzerinden yürütülür. Kart numarası, son kullanma tarihi ve güvenlik kodu mağaza uygulamasında istenmez, mağaza sistemlerinde kaydedilmez veya mağaza personeli tarafından görüntülenmez. PayTR, ödeme sayfası için SSL sertifikası ve PCI DSS uyumlu altyapı bildirmektedir. 3D Secure kullanımı ve ödeme bağlantısındaki şifreleme seviyesi, etkin entegrasyon ayarlarına ve kartı veren kuruluşun desteğine bağlıdır; doğrulanmamış bir 256-bit güvenlik seviyesi taahhüt edilmez.'
+const paymentDisclosure = 'Kartla ödeme, PayTR Sanal POS iFrame ödeme ekranı üzerinden başlatılır. Sipariş, PayTR tarafından ödeme sonucu doğrulandıktan sonra işleme alınır. Kart numarası, son kullanma tarihi ve güvenlik kodu mağaza uygulamasına iletilmez; mağaza sistemlerinde kaydedilmez, saklanmaz veya mağaza personeli tarafından görüntülenmez. Kart bilgileri PayTR altyapısında işlenir. Taksit seçenekleri, 3D Secure kullanımı ve ödeme işleminin sonuçlanması kartı veren kuruluşun ve PayTR işlem koşullarına bağlıdır.'
 
 const legalTexts = [
   {
@@ -196,7 +196,7 @@ const legalTexts = [
         paragraphs: [
           'Sipariş ve teslimat süreçleriyle sınırlı olarak ad-soyad, telefon numarası, e-posta adresi, teslimat adresi ve fatura düzenlenmesi için gerekli olduğu ölçüde fatura adresi; sipariş notu, seçilen ürün/varyant, miktar, sipariş numarası ve işlem kayıtları işlenebilir. Site ve sunucu güvenliğinin sağlanması amacıyla sistemler tarafından oluşturulan IP adresi, bağlantı zamanı ve erişim/log kayıtları da teknik olarak işlenebilir.',
           'Bu veriler; Alıcının internet sitesindeki sipariş alanlarını doldurması ve siparişi göndermesi, sipariş/teslimat sürecinde Satıcıyla iletişim kurması ve sitenin çalışması sırasında barındırma veya altyapı sistemlerinin güvenlik kayıtları üretmesi yoluyla elektronik ortamda elde edilir.',
-          'Ödeme kartı numarası, son kullanma tarihi ve güvenlik kodu mağaza uygulamasında istenmez; mağaza sistemlerinde kaydedilmez, saklanmaz veya mağaza personeli tarafından görüntülenmez. PayTR ödeme sayfası SSL sertifikası ve PCI DSS uyumlu altyapı sunmaktadır. PayTR entegrasyonu canlı olarak devreye alındığında kart verisi, PayTR ödeme akışında PayTR tarafından işlenir; 3D Secure ve ilgili şifreleme parametreleri entegrasyon/işlem ayarları ile kartı veren kuruluşun desteğine bağlıdır. Bu uygulamanın mevcut sürümünde PayTR tahsilatı checkout akışına henüz bağlı değildir.',
+          paymentDisclosure,
         ],
       },
       {
@@ -210,7 +210,7 @@ const legalTexts = [
       {
         heading: '4. Kişisel verilerin aktarılması',
         paragraphs: [
-          'Teslimatın yapılabilmesi için gerekli ad, iletişim ve adres bilgileri anlaşmalı kargo/taşıma firmasına; PayTR ödeme seçeneği canlı olarak kullanıldığında ödeme işlemi için gerekli bilgiler PayTR Ödeme ve Elektronik Para Kuruluşu A.Ş.’ye; kanuni zorunluluk veya usulüne uygun talep hâlinde yetkili kamu kurum ve kuruluşlarına aktarılabilir. Barındırma ve teknik altyapı hizmet sağlayıcıları, sitenin işletilmesi için gerekli olduğu ölçüde verileri hizmet sağlayıcı sıfatıyla işleyebilir.',
+          'Teslimatın yapılabilmesi için gerekli ad, iletişim ve adres bilgileri anlaşmalı kargo/taşıma firmasına; ödeme işleminin yürütülmesi için gerekli bilgiler PayTR Ödeme ve Elektronik Para Kuruluşu A.Ş.’ye; kanuni zorunluluk veya usulüne uygun talep hâlinde yetkili kamu kurum ve kuruluşlarına aktarılabilir. Barındırma ve teknik altyapı hizmet sağlayıcıları, sitenin işletilmesi için gerekli olduğu ölçüde verileri hizmet sağlayıcı sıfatıyla işleyebilir.',
           'Yurt dışına veri aktarımı yapılması gerekirse aktarım, KVKK m.9’da öngörülen şart ve güvencelerden biri sağlanmadan gerçekleştirilmez; aktarımın kapsamı ve alıcıları fiili altyapı dikkate alınarak ayrıca açıklanır.',
         ],
       },

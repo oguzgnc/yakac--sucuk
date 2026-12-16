@@ -32,14 +32,16 @@ function validateFields(fields) {
   return errors
 }
 
-function CheckoutModal({ open, onClose, onContinueShopping }) {
+function CheckoutModal({ open, onClose }) {
   const modalRef = useRef(null)
-  const { items, totalAmount, shippingFee, grandTotal, clearCart } = useCart()
+  const iframeRef = useRef(null)
+  const { items, totalAmount, shippingFee, grandTotal } = useCart()
   const [fields, setFields] = useState(initialFields)
   const [errors, setErrors] = useState({})
   const [requestError, setRequestError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [orderNumber, setOrderNumber] = useState('')
+  const [paymentToken, setPaymentToken] = useState('')
   const [legalAccepted, setLegalAccepted] = useState(false)
   const [legalSlug, setLegalSlug] = useState('')
 
@@ -54,7 +56,7 @@ function CheckoutModal({ open, onClose, onContinueShopping }) {
     modalRef.current?.focus()
 
     function handleKeyDown(event) {
-      if (event.key === 'Escape' && !submitting && !orderNumber) {
+      if (event.key === 'Escape' && !submitting && !paymentToken) {
         onClose()
       }
     }
@@ -67,7 +69,59 @@ function CheckoutModal({ open, onClose, onContinueShopping }) {
         previousFocus.focus()
       }
     }
-  }, [open, onClose, orderNumber, submitting])
+  }, [open, onClose, paymentToken, submitting])
+
+  useEffect(() => {
+    if (!paymentToken) return undefined
+
+    function resizePaymentFrame() {
+      if (typeof window.iFrameResize === 'function' && iframeRef.current) {
+        window.iFrameResize({ checkOrigin: false }, iframeRef.current)
+      }
+    }
+
+    function handlePaymentReturn(event) {
+      if (
+        event.origin !== window.location.origin ||
+        event.source !== iframeRef.current?.contentWindow ||
+        event.data?.type !== 'paytr-result' ||
+        typeof event.data.path !== 'string'
+      ) {
+        return
+      }
+
+      const returnUrl = new URL(event.data.path, window.location.origin)
+      if (
+        returnUrl.origin === window.location.origin &&
+        ['/odeme-basarili', '/odeme-basarisiz'].includes(returnUrl.pathname)
+      ) {
+        window.location.assign(returnUrl.href)
+      }
+    }
+
+    let script = document.querySelector('script[data-paytr-iframe-resizer]')
+    if (typeof window.iFrameResize === 'function') {
+      resizePaymentFrame()
+    } else {
+      if (!script) {
+        script = document.createElement('script')
+        script.src = 'https://www.paytr.com/js/iframeResizer.min.js'
+        script.async = true
+        script.dataset.paytrIframeResizer = 'true'
+        document.head.appendChild(script)
+      }
+      script.addEventListener('load', resizePaymentFrame)
+      script.addEventListener('error', () => {
+        setRequestError('Ödeme ekranı boyutlandırılamadı. Sayfayı yenileyip tekrar deneyin.')
+      }, { once: true })
+    }
+
+    window.addEventListener('message', handlePaymentReturn)
+    return () => {
+      window.removeEventListener('message', handlePaymentReturn)
+      script?.removeEventListener('load', resizePaymentFrame)
+    }
+  }, [paymentToken])
 
   if (!open) {
     return null
@@ -113,12 +167,17 @@ function CheckoutModal({ open, onClose, onContinueShopping }) {
         })),
       })
 
-      if (typeof result.order_number !== 'string' || !result.order_number) {
-        throw new Error('Sipariş oluşturuldu ancak sipariş numarası alınamadı. Lütfen destek ekibimizle iletişime geçin.')
+      if (
+        typeof result.order_number !== 'string' ||
+        !result.order_number ||
+        typeof result.paytr_token !== 'string' ||
+        !result.paytr_token
+      ) {
+        throw new Error('PayTR ödeme oturumu oluşturulamadı. Lütfen tekrar deneyin.')
       }
 
-      clearCart()
       setOrderNumber(result.order_number)
+      setPaymentToken(result.paytr_token)
     } catch (error) {
       setRequestError(
         error instanceof TypeError
@@ -130,17 +189,6 @@ function CheckoutModal({ open, onClose, onContinueShopping }) {
     }
   }
 
-  function finishCheckout() {
-    setFields(initialFields)
-    setErrors({})
-    setRequestError('')
-    setOrderNumber('')
-    setLegalAccepted(false)
-    setLegalSlug('')
-    onClose()
-    onContinueShopping()
-  }
-
   return (
     <>
     <div className="checkout-overlay">
@@ -148,7 +196,7 @@ function CheckoutModal({ open, onClose, onContinueShopping }) {
         className="checkout-backdrop"
         type="button"
         onClick={() => {
-          if (!submitting && !orderNumber) onClose()
+          if (!submitting && !paymentToken) onClose()
         }}
         aria-label="Sipariş penceresini kapat"
       />
@@ -160,22 +208,29 @@ function CheckoutModal({ open, onClose, onContinueShopping }) {
         aria-labelledby="checkout-title"
         tabIndex="-1"
       >
-        {orderNumber ? (
-          <div className="checkout-success" aria-live="polite">
-            <div className="success-mark" aria-hidden="true">
-              <svg viewBox="0 0 48 48"><path d="m13 24 7 7 15-15" /></svg>
+        {paymentToken ? (
+          <div className="paytr-checkout">
+            <div className="checkout-header">
+              <div>
+                <p className="drawer-eyebrow">GÜVENLİ ÖDEME · PAYTR</p>
+                <h2 id="checkout-title">Ödeme ekranı</h2>
+                <p>Sipariş #{orderNumber} · Kart bilgileriniz PayTR tarafından işlenir.</p>
+              </div>
             </div>
-            <p className="drawer-eyebrow">SEYDİ YAKACI · SİPARİŞİNİZ</p>
-            <h2 id="checkout-title">Siparişiniz Alındı!</h2>
-            <p className="success-copy">Güzel sofralarda buluşmak üzere. Siparişinizi özenle hazırlıyoruz.</p>
-            <div className="order-number">
-              <span>Sipariş numaranız</span>
-              <strong>#{orderNumber}</strong>
-            </div>
-            <button className="button button-primary" type="button" onClick={finishCheckout}>
-              Alışverişe Devam Et
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg>
-            </button>
+            <iframe
+              ref={iframeRef}
+              id="paytriframe"
+              title="PayTR güvenli ödeme ekranı"
+              src={`https://www.paytr.com/odeme/guvenli/${encodeURIComponent(paymentToken)}`}
+              onLoad={() => {
+                if (typeof window.iFrameResize === 'function' && iframeRef.current) {
+                  window.iFrameResize({ checkOrigin: false }, iframeRef.current)
+                }
+              }}
+              allow="payment"
+            />
+            {requestError && <p className="checkout-error" role="alert">{requestError}</p>}
+            <p className="paytr-checkout-note">Ödeme sonuçlandığında PayTR sizi otomatik olarak mağazamıza geri yönlendirir. Bu sırada pencereyi kapatmayın.</p>
           </div>
         ) : (
           <>
@@ -190,7 +245,7 @@ function CheckoutModal({ open, onClose, onContinueShopping }) {
                 type="button"
                 onClick={onClose}
                 aria-label="Sipariş penceresini kapat"
-                disabled={submitting}
+                disabled={submitting || Boolean(paymentToken)}
               >
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
               </button>

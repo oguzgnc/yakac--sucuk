@@ -56,6 +56,17 @@ function CheckoutModal({ open, onClose }) {
     document.body.style.overflow = 'hidden'
     modalRef.current?.focus()
 
+    return () => {
+      document.body.style.overflow = previousOverflow
+      if (previousFocus instanceof HTMLElement) {
+        previousFocus.focus()
+      }
+    }
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return undefined
+
     function handleKeyDown(event) {
       if (event.key === 'Escape' && !submitting && !paymentToken) {
         onClose()
@@ -63,13 +74,7 @@ function CheckoutModal({ open, onClose }) {
     }
 
     window.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.body.style.overflow = previousOverflow
-      window.removeEventListener('keydown', handleKeyDown)
-      if (previousFocus instanceof HTMLElement) {
-        previousFocus.focus()
-      }
-    }
+    return () => window.removeEventListener('keydown', handleKeyDown)
   }, [open, onClose, paymentToken, submitting])
 
   useEffect(() => {
@@ -78,7 +83,7 @@ function CheckoutModal({ open, onClose }) {
     function resizePaymentFrame() {
       if (typeof window.iFrameResize === 'function' && iframeRef.current) {
         window.iFrameResize(
-          { checkOrigin: false, heightCalculationMethod: 'max', minHeight: 520 },
+          { sizeWidth: false, sizeHeight: true, checkOrigin: false },
           iframeRef.current,
         )
       }
@@ -180,8 +185,14 @@ function CheckoutModal({ open, onClose }) {
         throw new Error('PayTR ödeme oturumu oluşturulamadı. Lütfen tekrar deneyin.')
       }
 
+      document.activeElement?.blur()
       setOrderNumber(result.order_number)
       setPaymentToken(result.paytr_token)
+      window.requestAnimationFrame(() => {
+        if (modalRef.current) {
+          modalRef.current.scrollTop = 0
+        }
+      })
     } catch (error) {
       setRequestError(
         error instanceof TypeError
@@ -248,7 +259,7 @@ function CheckoutModal({ open, onClose }) {
                   setPaymentFrameLoaded(true)
                   if (typeof window.iFrameResize === 'function' && iframeRef.current) {
                     window.iFrameResize(
-                      { checkOrigin: false, heightCalculationMethod: 'max', minHeight: 520 },
+                      { sizeWidth: false, sizeHeight: true, checkOrigin: false },
                       iframeRef.current,
                     )
                   }

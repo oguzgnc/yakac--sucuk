@@ -4237,3 +4237,178 @@ a:focus-visible {
   font-size: 13px;
   font-weight: 600;
 }
+
+.checkout-modal-payment {
+  width: 100%;
+  max-width: 560px;
+  max-height: 92dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.checkout-overlay-payment {
+  overflow: hidden;
+}
+
+.paytr-checkout,
+.paytr-frame-wrap,
+#paytriframe {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  border: 0;
+  box-sizing: border-box;
+}
+
+.paytr-checkout {
+  overflow-x: hidden;
+}
+
+.paytr-checkout-header {
+  min-height: 0;
+  align-items: center;
+  padding: 16px 20px;
+}
+
+.paytr-checkout-header .drawer-eyebrow {
+  margin-bottom: 4px;
+}
+
+.paytr-checkout-header h2 {
+  font-size: 24px;
+}
+
+.paytr-checkout-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.paytr-checkout-meta strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.paytr-checkout-close {
+  width: 36px;
+  height: 36px;
+}
+
+.paytr-frame-wrap {
+  position: relative;
+  min-height: 520px;
+  overflow-x: hidden;
+  background: #fff;
+}
+
+#paytriframe {
+  display: block;
+  height: 520px;
+  min-height: 520px;
+  border: 0;
+  overflow: hidden;
+  background: #fff;
+}
+
+.paytr-frame-loading {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: flex;
+  min-height: 520px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 13px;
+  padding: 20px;
+  color: var(--muted);
+  background: #fffdfa;
+  font-size: 13px;
+  text-align: center;
+}
+
+.paytr-loading-spinner {
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--line);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: button-spin 800ms linear infinite;
+}
+
+.paytr-checkout-note {
+  margin: 0;
+  padding: 14px 20px 17px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .checkout-overlay-payment {
+    align-items: stretch;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .checkout-modal-payment {
+    width: 100%;
+    max-width: 100%;
+    height: 100dvh;
+    min-height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+
+  .paytr-checkout-header {
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .paytr-checkout-header h2 {
+    font-size: 21px;
+  }
+
+  .paytr-checkout-meta {
+    gap: 5px 12px;
+    font-size: 10px;
+  }
+
+  .paytr-checkout-close {
+    width: 34px;
+    height: 34px;
+  }
+
+  .paytr-frame-wrap {
+    padding: 0;
+  }
+
+  .paytr-checkout-note {
+    padding: 12px 14px calc(14px + env(safe-area-inset-bottom));
+  }
+
+  .payment-result-page {
+    min-height: 100dvh;
+    padding: 20px 14px;
+  }
+
+  .payment-result-card {
+    padding: 32px 22px;
+  }
+
+  .payment-result-card .button {
+    display: flex;
+    width: 100%;
+    max-width: 280px;
+    margin: 24px auto 0;
+  }
+}

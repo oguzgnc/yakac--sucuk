@@ -42,6 +42,7 @@ function CheckoutModal({ open, onClose }) {
   const [submitting, setSubmitting] = useState(false)
   const [orderNumber, setOrderNumber] = useState('')
   const [paymentToken, setPaymentToken] = useState('')
+  const [paymentFrameLoaded, setPaymentFrameLoaded] = useState(false)
   const [legalAccepted, setLegalAccepted] = useState(false)
   const [legalSlug, setLegalSlug] = useState('')
 
@@ -76,7 +77,10 @@ function CheckoutModal({ open, onClose }) {
 
     function resizePaymentFrame() {
       if (typeof window.iFrameResize === 'function' && iframeRef.current) {
-        window.iFrameResize({ checkOrigin: false }, iframeRef.current)
+        window.iFrameResize(
+          { checkOrigin: false, heightCalculationMethod: 'max', minHeight: 520 },
+          iframeRef.current,
+        )
       }
     }
 
@@ -191,7 +195,7 @@ function CheckoutModal({ open, onClose }) {
 
   return (
     <>
-    <div className="checkout-overlay">
+    <div className={`checkout-overlay${paymentToken ? ' checkout-overlay-payment' : ''}`}>
       <button
         className="checkout-backdrop"
         type="button"
@@ -201,7 +205,7 @@ function CheckoutModal({ open, onClose }) {
         aria-label="Sipariş penceresini kapat"
       />
       <section
-        className="checkout-modal"
+        className={`checkout-modal${paymentToken ? ' checkout-modal-payment' : ''}`}
         ref={modalRef}
         role="dialog"
         aria-modal="true"
@@ -210,27 +214,53 @@ function CheckoutModal({ open, onClose }) {
       >
         {paymentToken ? (
           <div className="paytr-checkout">
-            <div className="checkout-header">
+            <div className="checkout-header paytr-checkout-header">
               <div>
                 <p className="drawer-eyebrow">GÜVENLİ ÖDEME · PAYTR</p>
-                <h2 id="checkout-title">Ödeme ekranı</h2>
-                <p>Sipariş #{orderNumber} · Kart bilgileriniz PayTR tarafından işlenir.</p>
+                <h2 id="checkout-title">Güvenli ödeme</h2>
+                <div className="paytr-checkout-meta">
+                  <span>Sipariş <strong>#{orderNumber}</strong></span>
+                  <span>Toplam <strong>{formatCurrency(grandTotal)}</strong></span>
+                </div>
               </div>
+              <button
+                className="drawer-close paytr-checkout-close"
+                type="button"
+                onClick={onClose}
+                aria-label="Ödeme penceresini kapat"
+              >
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
+              </button>
             </div>
-            <iframe
-              ref={iframeRef}
-              id="paytriframe"
-              title="PayTR güvenli ödeme ekranı"
-              src={`https://www.paytr.com/odeme/guvenli/${encodeURIComponent(paymentToken)}`}
-              onLoad={() => {
-                if (typeof window.iFrameResize === 'function' && iframeRef.current) {
-                  window.iFrameResize({ checkOrigin: false }, iframeRef.current)
-                }
-              }}
-              allow="payment"
-            />
+            <div className="paytr-frame-wrap">
+              {!paymentFrameLoaded && (
+                <div className="paytr-frame-loading" role="status" aria-live="polite">
+                  <span className="paytr-loading-spinner" aria-hidden="true" />
+                  <span>Güvenli ödeme ekranı yükleniyor...</span>
+                </div>
+              )}
+              <iframe
+                ref={iframeRef}
+                id="paytriframe"
+                title="PayTR güvenli ödeme ekranı"
+                src={`https://www.paytr.com/odeme/guvenli/${encodeURIComponent(paymentToken)}`}
+                onLoad={() => {
+                  setPaymentFrameLoaded(true)
+                  if (typeof window.iFrameResize === 'function' && iframeRef.current) {
+                    window.iFrameResize(
+                      { checkOrigin: false, heightCalculationMethod: 'max', minHeight: 520 },
+                      iframeRef.current,
+                    )
+                  }
+                }}
+                scrolling="no"
+                allow="payment"
+              />
+            </div>
             {requestError && <p className="checkout-error" role="alert">{requestError}</p>}
-            <p className="paytr-checkout-note">Ödeme sonuçlandığında PayTR sizi otomatik olarak mağazamıza geri yönlendirir. Bu sırada pencereyi kapatmayın.</p>
+            <p className="paytr-checkout-note">
+              Ödeme tamamlandığında PayTR sizi mağazamıza geri yönlendirir. İşlem sırasında bu pencereyi açık tutun.
+            </p>
           </div>
         ) : (
           <>

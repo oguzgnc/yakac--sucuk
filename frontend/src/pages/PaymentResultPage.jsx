@@ -10,7 +10,7 @@ function PaymentResultPage({ success }) {
   const path = success ? '/odeme-basarili' : '/odeme-basarisiz'
 
   useEffect(() => {
-    if (success && orderNumber) {
+    if (success) {
       clearCart()
     }
 

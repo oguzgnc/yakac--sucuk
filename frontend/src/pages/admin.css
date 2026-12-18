@@ -549,6 +549,25 @@
   line-height: 1.5;
 }
 
+.admin-order-audit {
+  display: flex;
+  max-width: 290px;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 6px;
+  color: #81776c;
+  font-size: 8px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.admin-order-audit time {
+  display: inline;
+  margin: 0;
+  color: inherit;
+  font-size: inherit;
+}
+
 .admin-customer {
   display: flex;
   max-width: 210px;

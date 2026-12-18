@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createOrder } from '../services/api.js'
 import { useCart } from '../context/useCart.js'
 import { formatCurrency } from '../utils/formatCurrency.js'
+import companyInfo from '../config/companyInfo.js'
 import LegalModal from './LegalModal.jsx'
 
 const initialFields = {
@@ -36,6 +37,8 @@ function CheckoutModal({ open, onClose }) {
   const modalRef = useRef(null)
   const iframeRef = useRef(null)
   const { items, totalAmount, shippingFee, grandTotal } = useCart()
+  const minimumOrderNotMet = totalAmount < companyInfo.minimumOrderAmount
+  const remainingForMinimumOrder = Math.max(0, companyInfo.minimumOrderAmount - totalAmount)
   const [fields, setFields] = useState(initialFields)
   const [errors, setErrors] = useState({})
   const [requestError, setRequestError] = useState('')
@@ -154,6 +157,10 @@ function CheckoutModal({ open, onClose }) {
     }
     if (items.length === 0) {
       setRequestError('Sepetiniz boş. Sipariş oluşturmak için ürün ekleyin.')
+      return
+    }
+    if (minimumOrderNotMet) {
+      setRequestError(`Minimum sipariş tutarı ${formatCurrency(companyInfo.minimumOrderAmount)}'dir.`)
       return
     }
     if (!legalAccepted) {
@@ -393,7 +400,12 @@ function CheckoutModal({ open, onClose }) {
                   {errors.legal && <small id="legal-consent-error">{errors.legal}</small>}
                 </div>
                 {requestError && <p className="checkout-error" role="alert">{requestError}</p>}
-                <button className="button button-primary submit-order-button" type="submit" disabled={submitting}>
+                {minimumOrderNotMet && (
+                  <p className="minimum-order-notice" role="status">
+                    Minimum sipariş tutarı {formatCurrency(companyInfo.minimumOrderAmount)}'dir. Sipariş verebilmek için sepetinize {formatCurrency(remainingForMinimumOrder)} daha ürün ekleyin.
+                  </p>
+                )}
+                <button className="button button-primary submit-order-button" type="submit" disabled={submitting || minimumOrderNotMet}>
                   {submitting ? (
                     <>
                       <span className="button-spinner" aria-hidden="true" />
@@ -437,7 +449,9 @@ function CheckoutModal({ open, onClose }) {
                   <span>Genel toplam</span>
                   <strong>{formatCurrency(grandTotal)}</strong>
                 </div>
-                <p className="summary-shipping">Soğuk zincir kargo · 1.500 TL ve üzeri ücretsiz.</p>
+                <p className="summary-shipping">
+                  Soğuk zincir kargo · {formatCurrency(companyInfo.freeShippingThreshold)} ve üzeri ücretsiz.
+                </p>
               </aside>
             </div>
           </>

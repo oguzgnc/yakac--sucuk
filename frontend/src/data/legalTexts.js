@@ -13,7 +13,7 @@ const sellerDetails = [
   `Adres: ${companyInfo.address} · Telefon: ${companyInfo.phone} · E-posta: ${companyInfo.email}.`,
 ].join(' ')
 
-const shippingPriceDetails = `Sipariş anında ürünler toplamı ${formatTRY(companyInfo.freeShippingThreshold)} altında ise kargo bedeli ${formatTRY(companyInfo.shippingFee)}; bu tutara eşit veya üzerindeyse kargo ücretsizdir. Ürün fiyatı, kargo bedeli ve vergiler dâhil ödenecek genel toplam sipariş onayından önce ayrı ayrı gösterilir.`
+const shippingPriceDetails = `Sipariş oluşturabilmek için ürünlerin ara toplamı en az ${formatTRY(companyInfo.minimumOrderAmount)} olmalıdır. Ürünler toplamı ${formatTRY(companyInfo.freeShippingThreshold)} altında ise kargo bedeli ${formatTRY(companyInfo.shippingFee)}; bu tutara eşit veya üzerindeyse kargo ücretsizdir. Ürün fiyatı, kargo bedeli ve vergiler dâhil ödenecek genel toplam sipariş onayından önce ayrı ayrı gösterilir.`
 
 const transactionalCommunication = 'Alıcıdan alınan telefon ve e-posta bilgileri siparişin alınması ve teyidi, ödeme/teslimat sürecinin yürütülmesi, müşteri taleplerinin yanıtlanması ve yasal bildirimlerin yapılması amacıyla kullanılır. Sipariş verilmesi reklam veya pazarlama amaçlı SMS ya da e-posta izni oluşturmaz; bu metinlerle ticari elektronik ileti izni istenmez.'
 

@@ -50,7 +50,8 @@ const orderRateLimit = rateLimit({
 })
 const orderStatuses = ['Hazırlanıyor', 'Kargolandı', 'Teslim Edildi', 'İptal']
 const shippingFeeCents = 12000
-const freeShippingThresholdCents = 150000
+const minimumOrderAmountCents = 100000
+const freeShippingThresholdCents = 300000
 const paytrTokenUrl = 'https://www.paytr.com/odeme/api/get-token'
 const localPaytrFallbackIp = '85.34.78.112'
 const uploadsDirectory = path.join(__dirname, 'uploads')
@@ -482,6 +483,11 @@ app.post('/api/orders', orderRateLimit, async (req, res) => {
       [variantIds, quantities],
     )
     const productSubtotalCents = Math.round(Number(totalResult.rows[0].total_amount) * 100)
+    if (productSubtotalCents < minimumOrderAmountCents) {
+      await client.query('ROLLBACK')
+      transactionStarted = false
+      return res.status(400).json({ error: 'Minimum sipariş tutarı 1.000 TL\'dir.' })
+    }
     const calculatedShippingCents = productSubtotalCents >= freeShippingThresholdCents ? 0 : shippingFeeCents
     const totalAmount = ((productSubtotalCents + calculatedShippingCents) / 100).toFixed(2)
     const shippingFee = (calculatedShippingCents / 100).toFixed(2)
@@ -605,7 +611,7 @@ app.post('/api/orders', orderRateLimit, async (req, res) => {
     } catch (paytrError) {
       try {
         await pool.query(
-          "UPDATE orders SET status = 'Ödeme Başarısız' WHERE id = $1 AND status = 'Ödeme Bekleniyor'",
+          "UPDATE orders SET status = 'Ödeme Başarısız', updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND status = 'Ödeme Bekleniyor'",
           [savedOrder.id],
         )
       } catch (statusError) {
@@ -699,7 +705,7 @@ app.post('/api/paytr/callback', async (req, res) => {
 
     const nextStatus = normalizedStatus === 'success' ? 'Hazırlanıyor' : 'Ödeme Başarısız'
     await client.query(
-      'UPDATE orders SET status = $1 WHERE id = $2',
+      'UPDATE orders SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2',
       [nextStatus, order.id],
     )
 
@@ -757,6 +763,9 @@ app.get('/api/orders', requireAdmin, async (req, res) => {
         o.total_amount,
         o.status,
         o.created_at,
+        o.updated_at,
+        o.delivered_at,
+        o.paytr_merchant_oid,
         COALESCE(
           json_agg(
             json_build_object(
@@ -797,8 +806,19 @@ app.patch('/api/orders/:id/status', requireAdmin, async (req, res) => {
 
   try {
     const result = await pool.query(
-      'UPDATE orders SET status = $1 WHERE id = $2 RETURNING id, order_number, status',
-      [status, orderId],
+      `
+        UPDATE orders
+        SET
+          status = $1,
+          updated_at = CURRENT_TIMESTAMP,
+          delivered_at = CASE
+            WHEN $2 THEN COALESCE(delivered_at, CURRENT_TIMESTAMP)
+            ELSE NULL
+          END
+        WHERE id = $3
+        RETURNING id, order_number, status, updated_at, delivered_at
+      `,
+      [status, status === 'Teslim Edildi', orderId],
     )
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Sipariş bulunamadı' })
@@ -833,11 +853,17 @@ app.patch('/api/orders/:id/shipping', requireAdmin, async (req, res) => {
     const result = await pool.query(
       `
         UPDATE orders
-        SET cargo_company = $1, tracking_number = $2, status = 'Kargolandı'
+        SET
+          cargo_company = $1,
+          tracking_number = $2,
+          status = 'Kargolandı',
+          updated_at = CURRENT_TIMESTAMP,
+          delivered_at = NULL
         WHERE id = $3
         RETURNING
           id, order_number, customer_name, customer_email, customer_address,
-          cargo_company, tracking_number, status, shipping_fee, total_amount, created_at
+          cargo_company, tracking_number, status, shipping_fee, total_amount,
+          created_at, updated_at, delivered_at, paytr_merchant_oid
       `,
       [cargoCompany, trackingNumber.trim(), orderId],
     )

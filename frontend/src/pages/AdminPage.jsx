@@ -26,6 +26,8 @@ const STATUS_FILTERS = ['Tümü', ...PAYMENT_STATUSES, ...ORDER_STATUSES]
 const CARGO_COMPANIES = ['Yurtiçi Kargo', 'Aras Kargo', 'MNG Kargo', 'Sürat Kargo', 'PTT Kargo']
 
 function formatOrderDate(value) {
+  if (!value) return null
+
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) {
     return 'Tarih bilgisi yok'
@@ -34,6 +36,36 @@ function formatOrderDate(value) {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(date)
+}
+
+function hasDistinctDate(value, createdAt) {
+  if (!value) return false
+  const date = new Date(value).getTime()
+  const createdDate = new Date(createdAt).getTime()
+  return Number.isFinite(date) && Number.isFinite(createdDate) && date !== createdDate
+}
+
+function matchesOrderSearch(order, query) {
+  const searchTerm = query.trim().toLocaleLowerCase('tr-TR')
+  if (!searchTerm) return true
+
+  const compactTerm = searchTerm.replace(/\s+/g, '')
+  const textFields = [
+    order.order_number,
+    order.customer_name,
+    order.customer_email,
+    order.tracking_number,
+    order.paytr_merchant_oid,
+  ]
+  const textMatch = textFields.some((value) => {
+    const field = String(value || '').toLocaleLowerCase('tr-TR')
+    return field.includes(searchTerm) || field.replace(/\s+/g, '').includes(compactTerm)
+  })
+  const phoneDigits = String(order.customer_phone || '').replace(/\D/g, '')
+  const queryDigits = searchTerm.replace(/\D/g, '')
+  const phoneMatch = queryDigits.length > 0 && phoneDigits.includes(queryDigits)
+
+  return textMatch || phoneMatch
 }
 
 function statusClass(status) {
@@ -85,6 +117,23 @@ function OrderItems({ items }) {
         </li>
       ))}
     </ul>
+  )
+}
+
+function OrderAuditDetails({ order }) {
+  const hasUpdatedAt = hasDistinctDate(order.updated_at, order.created_at)
+  const hasDeliveredAt = hasDistinctDate(order.delivered_at, order.created_at)
+
+  return (
+    <div className="admin-order-audit">
+      {hasUpdatedAt && (
+        <span>Güncellendi: <time dateTime={order.updated_at}>{formatOrderDate(order.updated_at)}</time></span>
+      )}
+      {order.status === 'Teslim Edildi' && hasDeliveredAt && (
+        <span>Teslim: <time dateTime={order.delivered_at}>{formatOrderDate(order.delivered_at)}</time></span>
+      )}
+      {order.paytr_merchant_oid && <span>PayTR işlem no: {order.paytr_merchant_oid}</span>}
+    </div>
   )
 }
 
@@ -173,6 +222,7 @@ function OrderCard({ order, updating, onStatusChange, onShippingSave, shippingPr
           <span className="admin-order-label">SİPARİŞ</span>
           <h3>#{order.order_number}</h3>
           <time>{formatOrderDate(order.created_at)}</time>
+          <OrderAuditDetails order={order} />
         </div>
         <StatusSelect order={order} updating={updating} onStatusChange={onStatusChange} />
       </div>
@@ -825,14 +875,9 @@ function AdminPage() {
   )
 
   const filteredOrders = useMemo(() => {
-    const searchTerm = search.trim().toLocaleLowerCase('tr-TR')
     return orders.filter((order) => {
       const matchesStatus = filter === 'Tümü' || order.status === filter
-      const matchesSearch =
-        !searchTerm ||
-        String(order.order_number || '').toLocaleLowerCase('tr-TR').includes(searchTerm) ||
-        String(order.customer_name || '').toLocaleLowerCase('tr-TR').includes(searchTerm)
-      return matchesStatus && matchesSearch
+      return matchesStatus && matchesOrderSearch(order, search)
     })
   }, [orders, filter, search])
 
@@ -850,7 +895,17 @@ function AdminPage() {
       }
       setOrders((currentOrders) =>
         currentOrders.map((currentOrder) =>
-          currentOrder.id === order.id ? { ...currentOrder, status: result.status } : currentOrder,
+          currentOrder.id === order.id
+            ? {
+                ...currentOrder,
+                ...result,
+                delivered_at: Object.hasOwn(result, 'delivered_at')
+                  ? result.delivered_at
+                  : status === 'Teslim Edildi'
+                    ? (currentOrder.delivered_at || result.updated_at || new Date().toISOString())
+                    : null,
+              }
+            : currentOrder,
         ),
       )
       showNotice(`${order.order_number} siparişinin durumu güncellendi.`)
@@ -876,6 +931,8 @@ function AdminPage() {
               cargo_company: result.cargo_company,
               tracking_number: result.tracking_number,
               status: result.status,
+              updated_at: result.updated_at || currentOrder.updated_at,
+              delivered_at: Object.hasOwn(result, 'delivered_at') ? result.delivered_at : null,
             }
           : currentOrder
       )))
@@ -1157,10 +1214,10 @@ function AdminPage() {
               <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.8" cy="8.8" r="5.8" /><path d="m13.2 13.2 4 4" /></svg>
               <input
                 type="search"
-                placeholder="Sipariş no veya müşteri ara"
+                placeholder="Sipariş, ad, telefon, e-posta, takip veya PayTR no ara"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                aria-label="Sipariş numarası veya müşteri adına göre ara"
+                aria-label="Tüm siparişlerde sipariş no, müşteri, telefon, e-posta, takip numarası veya PayTR işlem numarası ara"
               />
               {search && (
                 <button type="button" onClick={() => setSearch('')} aria-label="Aramayı temizle">×</button>
@@ -1222,6 +1279,7 @@ function AdminPage() {
                           <td>
                             <strong className="admin-order-number">#{order.order_number}</strong>
                             <time className="admin-order-date">{formatOrderDate(order.created_at)}</time>
+                            <OrderAuditDetails order={order} />
                           </td>
                           <td><CustomerDetails order={order} /></td>
                           <td><OrderItems items={order.items} /></td>

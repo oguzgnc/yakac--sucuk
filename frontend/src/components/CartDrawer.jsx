@@ -8,6 +8,8 @@ function CartDrawer({ open, onClose, onCheckout }) {
   const drawerRef = useRef(null)
   const { items, totalItems, totalAmount, shippingFee, grandTotal, removeFromCart, updateQuantity } = useCart()
   const remainingForFreeShipping = Math.max(0, companyInfo.freeShippingThreshold - totalAmount)
+  const remainingForMinimumOrder = Math.max(0, companyInfo.minimumOrderAmount - totalAmount)
+  const minimumOrderNotMet = totalAmount < companyInfo.minimumOrderAmount
 
   useEffect(() => {
     if (!open) {
@@ -172,7 +174,12 @@ function CartDrawer({ open, onClose, onCheckout }) {
                   ? `${formatCurrency(companyInfo.freeShippingThreshold)} ve üzeri alışverişlerde kargo ücretsiz.`
                   : `Ücretsiz kargo eşiği: ${formatCurrency(companyInfo.freeShippingThreshold)}.`}
               </p>
-              <button className="button button-primary checkout-button" type="button" onClick={onCheckout}>
+              {minimumOrderNotMet && (
+                <p className="minimum-order-notice" role="status">
+                  Minimum sipariş tutarı {formatCurrency(companyInfo.minimumOrderAmount)}'dir. Sipariş verebilmek için sepetinize {formatCurrency(remainingForMinimumOrder)} daha ürün ekleyin.
+                </p>
+              )}
+              <button className="button button-primary checkout-button" type="button" onClick={onCheckout} disabled={minimumOrderNotMet}>
                 Siparişi tamamla
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg>
               </button>

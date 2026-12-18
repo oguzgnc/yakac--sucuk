@@ -2307,6 +2307,25 @@ a:focus-visible {
   justify-content: space-between;
 }
 
+.checkout-button:disabled,
+.submit-order-button:disabled {
+  border-color: #c9c1b6;
+  color: #81776c;
+  background: #e8e2d9;
+  cursor: not-allowed;
+  opacity: 0.75;
+}
+
+.minimum-order-notice {
+  margin: 0;
+  padding: 11px 13px;
+  border-left: 3px solid var(--accent);
+  color: var(--primary);
+  background: #f5eee2;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
 .continue-shopping {
   display: block;
   margin: 12px auto 0;
@@ -2469,8 +2488,7 @@ a:focus-visible {
 }
 
 .submit-order-button:disabled {
-  cursor: wait;
-  opacity: 0.8;
+  cursor: not-allowed;
 }
 
 .button-spinner {

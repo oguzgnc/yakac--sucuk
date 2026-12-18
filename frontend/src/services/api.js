@@ -305,13 +305,22 @@ export async function updateOrderStatus(orderId, status) {
       throw new Error('Yerel demo siparişi bulunamadı.')
     }
 
-    orders[orderIndex] = { ...orders[orderIndex], status }
+    const updatedAt = new Date().toISOString()
+    const existingDeliveredAt = orders[orderIndex].delivered_at
+    orders[orderIndex] = {
+      ...orders[orderIndex],
+      status,
+      updated_at: updatedAt,
+      delivered_at: status === 'Teslim Edildi' ? (existingDeliveredAt || updatedAt) : null,
+    }
     writeDemoOrders(orders)
     const updatedOrder = orders[orderIndex]
     return {
       id: updatedOrder.id,
       order_number: updatedOrder.order_number,
       status: updatedOrder.status,
+      updated_at: updatedOrder.updated_at,
+      delivered_at: updatedOrder.delivered_at,
     }
   }
 }
@@ -356,6 +365,8 @@ export async function updateOrderShipping(orderId, shippingDetails) {
       cargo_company: cargoCompany,
       tracking_number: trackingNumber,
       status: 'Kargolandı',
+      updated_at: new Date().toISOString(),
+      delivered_at: null,
     }
     writeDemoOrders(orders)
     return {

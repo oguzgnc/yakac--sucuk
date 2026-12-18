@@ -12,7 +12,8 @@ const companyInfo = {
   email: 'yakacisucuklari@gmail.com',
   shippingCompany: '[Kargo firması bilgisi güncellenecek]',
   shippingFee: 120,
-  freeShippingThreshold: 1500,
+  minimumOrderAmount: 1000,
+  freeShippingThreshold: 3000,
 }
 
 export default companyInfo

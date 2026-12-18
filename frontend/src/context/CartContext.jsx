@@ -45,6 +45,11 @@ export function CartProvider({ children }) {
   const [items, setItems] = useState(readStoredCart)
 
   useEffect(() => {
+    if (items.length === 0) {
+      window.localStorage.removeItem(CART_STORAGE_KEY)
+      return
+    }
+
     window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items))
   }, [items])
 
@@ -122,6 +127,7 @@ export function CartProvider({ children }) {
   }, [])
 
   const clearCart = useCallback(() => {
+    window.localStorage.removeItem(CART_STORAGE_KEY)
     setItems([])
   }, [])
 

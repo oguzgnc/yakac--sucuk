@@ -865,6 +865,7 @@ function AdminPage() {
   useEffect(() => () => window.clearTimeout(noticeTimeout.current), [])
 
   const preparingCount = orders.filter((order) => order.status === 'Hazırlanıyor').length
+  const completedOrderCount = orders.filter((order) => order.status !== 'Ödeme Bekleniyor').length
   const revenue = orders.reduce(
     (total, order) => total + (
       ['Hazırlanıyor', 'Kargolandı', 'Teslim Edildi'].includes(order.status)
@@ -876,7 +877,9 @@ function AdminPage() {
 
   const filteredOrders = useMemo(() => {
     return orders.filter((order) => {
-      const matchesStatus = filter === 'Tümü' || order.status === filter
+      const matchesStatus = filter === 'Tümü'
+        ? order.status !== 'Ödeme Bekleniyor'
+        : order.status === filter
       return matchesStatus && matchesOrderSearch(order, search)
     })
   }, [orders, filter, search])
@@ -1141,7 +1144,7 @@ function AdminPage() {
             <p className="admin-subtitle">Siparişleri takip edin, hazırlık sürecini kolayca yönetin.</p>
           </div>
           {activeTab === 'orders' && !loading && !error && (
-            <span className="admin-updated-count">{orders.length} sipariş kayıtlı</span>
+            <span className="admin-updated-count">{completedOrderCount} sipariş kayıtlı</span>
           )}
         </section>
 
@@ -1183,7 +1186,7 @@ function AdminPage() {
               <span>Toplam sipariş sayısı</span>
               <span className="admin-kpi-icon"><KpiIcon type="orders" /></span>
             </div>
-            <strong>{loading ? '—' : orders.length}</strong>
+            <strong>{loading ? '—' : completedOrderCount}</strong>
             <span className="admin-kpi-caption">Tüm zamanlar</span>
           </article>
           <article className="admin-kpi">
@@ -1235,7 +1238,7 @@ function AdminPage() {
                 onClick={() => setFilter(status)}
               >
                 {status}
-                {status === 'Tümü' && !loading && <span>{orders.length}</span>}
+                {status === 'Tümü' && !loading && <span>{completedOrderCount}</span>}
               </button>
             ))}
           </div>

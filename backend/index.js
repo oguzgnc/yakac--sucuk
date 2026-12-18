@@ -662,7 +662,7 @@ app.post('/api/paytr/callback', async (req, res) => {
   }
 
   const normalizedStatus = normalizePaytrStatus(status)
-  if (!['success', 'failed'].includes(normalizedStatus) || !/^\d+$/.test(String(totalAmount || ''))) {
+  if (!['success', 'failed'].includes(normalizedStatus)) {
     return res.status(400).type('text/plain').send('PAYTR notification failed: invalid data')
   }
 
@@ -695,12 +695,19 @@ app.post('/api/paytr/callback', async (req, res) => {
       return res.status(200).type('text/plain').send('OK')
     }
 
-    const expectedAmount = Math.round(Number(order.total_amount) * 100)
-    if (!Number.isSafeInteger(expectedAmount) || Number(totalAmount) !== expectedAmount) {
-      await client.query('ROLLBACK')
-      transactionStarted = false
-      console.error(`PayTR callback amount mismatch for order ${order.order_number}`)
-      return res.status(400).type('text/plain').send('PAYTR notification failed: amount mismatch')
+    if (normalizedStatus === 'success') {
+      if (!/^\d+$/.test(String(totalAmount || ''))) {
+        await client.query('ROLLBACK')
+        transactionStarted = false
+        return res.status(400).type('text/plain').send('PAYTR notification failed: invalid data')
+      }
+      const expectedAmount = Math.round(Number(order.total_amount) * 100)
+      if (!Number.isSafeInteger(expectedAmount) || Number(totalAmount) !== expectedAmount) {
+        await client.query('ROLLBACK')
+        transactionStarted = false
+        console.error(`PayTR callback amount mismatch for order ${order.order_number}`)
+        return res.status(400).type('text/plain').send('PAYTR notification failed: amount mismatch')
+      }
     }
 
     const nextStatus = normalizedStatus === 'success' ? 'Hazırlanıyor' : 'Ödeme Başarısız'
